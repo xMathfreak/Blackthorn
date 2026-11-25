@@ -73,15 +73,23 @@ std::string InputManager::keyName(SDL_Keycode key) {
 	return name ? name : "Unknown";
 }
 
-SDL_Keycode InputManager::keyFromName(const std::string& name) {
+SDL_Keycode InputManager::keyFromName(std::string_view name) {
 	if (name.empty() || name == "Unknown")
 		return SDLK_UNKNOWN;
 
-	return SDL_GetKeyFromName(name.c_str());
+	return SDL_GetKeyFromName(std::string(name).c_str());
 }
 
-void InputManager::registerAction(const std::string& action, const std::string& primaryKey, const std::string& altKey) {
+void InputManager::registerAction(std::string_view action, SDL_Keycode key, SDL_Keycode altKey) {
+	actions.emplace(action, ActionBinding{.primary=key, .alternative=altKey});
+}
+
+void InputManager::registerAction(std::string_view action, std::string_view primaryKey, std::string_view altKey) {
 	this->registerAction(action, keyFromName(primaryKey), keyFromName(altKey));
+}
+
+void InputManager::unregisterAction(std::string_view action) {
+	actions.erase(action);
 }
 
 void InputManager::saveBindingsToSettings() const {
@@ -110,6 +118,121 @@ void InputManager::loadBindingsFromSettings() {
 
 		binding.primary = key;
 	}
+}
+
+bool InputManager::isKeyDown(SDL_Keycode key) const {
+	auto it = keyStates.find(key);
+	if (it == keyStates.end())
+		return false;
+
+	return it->second == ButtonState::Down
+		|| it->second == ButtonState::Pressed;
+}
+
+bool InputManager::isKeyPressed(SDL_Keycode key) const {
+	auto it = keyStates.find(key);
+	return it != keyStates.end() && it->second == ButtonState::Pressed;
+}
+
+bool InputManager::isKeyReleased(SDL_Keycode key) const {
+	auto it = keyStates.find(key);
+	return it != keyStates.end() && it->second == ButtonState::Released;
+}
+
+bool InputManager::isKeyUp(SDL_Keycode key) const {
+	auto it = keyStates.find(key);
+	return it == keyStates.end() || it->second == ButtonState::Up;
+}
+
+glm::vec2 InputManager::getMousePosition() const {
+	return mousePosition;
+}
+
+glm::vec2 InputManager::getMouseWorldPosition(const glm::vec2& cameraPos, float cameraZoom, const glm::vec2& screenSize) const {
+	glm::vec2 offset = mousePosition - screenSize * 0.5f;
+	return cameraPos + offset / cameraZoom;
+}
+
+glm::vec2 InputManager::getMouseDelta() const {
+	return mouseDelta;
+}
+
+glm::vec2 InputManager::getMouseWheel() const {
+	return mouseWheel;
+}
+
+bool InputManager::isMouseButtonDown(U8 button) const {
+	if (button >= mouseButtons.size())
+		return false;
+
+	return mouseButtons[button] == ButtonState::Down
+		|| mouseButtons[button] == ButtonState::Pressed;
+}
+
+bool InputManager::isMouseButtonPressed(U8 button) const {
+	if (button >= mouseButtons.size())
+		return false;
+
+	return mouseButtons[button] == ButtonState::Pressed;
+}
+
+bool InputManager::isMouseButtonReleased(U8 button) const {
+	if (button >= mouseButtons.size())
+		return false;
+
+	return mouseButtons[button] == ButtonState::Released;
+}
+
+bool InputManager::isActionPressed(std::string_view action) const {
+	auto it = actions.find(action);
+	if (it != actions.end()) {
+		if (isKeyPressed(it->second.primary))
+			return true;
+
+		if (it->second.alternative != SDLK_UNKNOWN && isKeyPressed(it->second.alternative))
+			return true;
+	}
+
+	return false;
+}
+
+bool InputManager::isActionDown(std::string_view action) const {
+	auto it = actions.find(action);
+	if (it != actions.end()) {
+		if (isKeyDown(it->second.primary))
+			return true;
+
+		if (it->second.alternative != SDLK_UNKNOWN && isKeyDown(it->second.alternative))
+			return true;
+	}
+
+	return false;
+}
+
+void InputManager::updateButtonState(ButtonState& state) {
+	if (state == ButtonState::Pressed) {
+		state = ButtonState::Down;
+	} else if (state == ButtonState::Released) {
+		state = ButtonState::Up;
+	}
+}
+
+void InputManager::setTextInputEnabled(SDL_Window* window, bool enabled) {
+	if (enabled) {
+		SDL_StartTextInput(window);
+		textInputEnabled = true;
+	} else {
+		SDL_StopTextInput(window);
+		textInputEnabled = false;
+	}
+}
+
+std::string_view InputManager::getTextInput() const {
+	return textInput;
+}
+
+void InputManager::clearTextInput() {
+	textInput.clear();
 }
 
 } // namespace Blackthorn::Input
