@@ -51,9 +51,9 @@ void Label::render(Graphics::Renderer& renderer) {
 	const float effectiveScale = textScale * scale;
 
 	if (renderMode == Mode::Dynamic) {
-		font->draw(text, renderPos, { .scale = effectiveScale, .z = zDepth, .color = textColor, .alignment = textAlignment });
+		font->draw(text, renderPos, { .scale = effectiveScale, .z = zDepth, .maxWidth=maxWidth, .color = textColor, .alignment = textAlignment });
 	} else {
-		font->drawCached(text, renderPos, { .scale = effectiveScale, .z = zDepth, .color = textColor, .alignment = textAlignment });
+		font->drawCached(text, renderPos, { .scale = effectiveScale, .z = zDepth, .maxWidth=maxWidth, .color = textColor, .alignment = textAlignment });
 	}
 
 	renderDirty = false;
@@ -101,9 +101,9 @@ void Label::updateTextSize() const {
 		return;
 	}
 
-	float maxWidth = parent ? parent->getSize().x : 0.0f;
+	float maxW = parent ? parent->getSize().x : 0.0f;
 
-	auto measurement = font->measure(text, textScale, maxWidth);
+	auto measurement = font->measure(text, textScale, maxW);
 	cachedTextSize = {measurement.width, measurement.height};
 	textSizeDirty = false;
 }
@@ -170,6 +170,15 @@ void Label::setZDepth(float z) {
 		return;
 
 	zDepth = z;
+	markRenderDirty();
+}
+
+void Label::setMaxWidth(float w) {
+	if (w == maxWidth)
+		return;
+
+	maxWidth = w;
+	markLayoutDirty();
 	markRenderDirty();
 }
 

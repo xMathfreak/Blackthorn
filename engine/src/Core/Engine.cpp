@@ -154,6 +154,8 @@ bool Engine::init(const EngineConfig& cfg) {
 	renderer->onWindowResized(w, h);
 	UI::UIManager::onWindowResize(w, h);
 
+	inputManager.setTargetWindow(window);
+
 	simContext = std::make_unique<Scene::SceneContextImpl>(
 		*audioManager,
 		*assetManager,

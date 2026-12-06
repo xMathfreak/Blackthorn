@@ -286,13 +286,11 @@ public:
 	 * When enabled, SDL text input events are collected by handleEvent()
 	 * and appended to the internal text input buffer.
 	 *
-	 * @param window SDL window for which text input should be enabled
-	 *               or disabled.
 	 * @param enabled true to start text input; false to stop text input.
 	 *
-	 * @note The supplied SDL_Window must be valid.
+	 * @note Requires a valid target window to be set via InputManager::setTargetWindow().
 	 */
-	void setTextInputEnabled(SDL_Window* window, bool enabled);
+	void setTextInputEnabled(bool enabled);
 
 	/**
 	 * @brief Returns the text input collected since the last buffer clear.
@@ -322,8 +320,12 @@ public:
 	 */
 	void loadBindingsFromSettings();
 
+	void setTargetWindow(SDL_Window* win) noexcept;
+
 private:
 	void updateButtonState(ButtonState& state);
+
+	SDL_Window* targetWindow = nullptr;
 };
 
 } // namespace Blackthorn::Input

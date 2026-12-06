@@ -9,6 +9,10 @@ InputManager::InputManager() {
 	mouseButtons.fill(ButtonState::Up);
 }
 
+void InputManager::setTargetWindow(SDL_Window* win) noexcept {
+	targetWindow = win;
+}
+
 void InputManager::handleEvent(const SDL_Event& event) {
 	switch (event.type) {
 		case SDL_EVENT_KEY_DOWN:
@@ -217,12 +221,12 @@ void InputManager::updateButtonState(ButtonState& state) {
 	}
 }
 
-void InputManager::setTextInputEnabled(SDL_Window* window, bool enabled) {
+void InputManager::setTextInputEnabled(bool enabled) {
 	if (enabled) {
-		SDL_StartTextInput(window);
+		SDL_StartTextInput(targetWindow);
 		textInputEnabled = true;
 	} else {
-		SDL_StopTextInput(window);
+		SDL_StopTextInput(targetWindow);
 		textInputEnabled = false;
 	}
 }
