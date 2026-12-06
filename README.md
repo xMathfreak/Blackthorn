@@ -5,8 +5,8 @@ A modular 2D game engine written in C++ 20, featuring a custom renderer, ECS arc
 ## Dependencies
 
 ### Required
-- CMake >= 3.20
 - C++23-compatible compiler
+- CMake >= 3.21
 - OpenGL
 - SDL3
 - SDL_image
@@ -15,15 +15,16 @@ A modular 2D game engine written in C++ 20, featuring a custom renderer, ECS arc
 These are expected to be installed on your system and discoverable via `find_package`.
 
 ### Included
-- glm
 - glad
-- zstd
+- glm
 - libsodium
-- openal-soft
-- ogg
-- vorbis
-- nlohmann_json
 - lua
+- nlohmann_json
+- ogg
+- openal-soft
+- toml++
+- vorbis
+- zstd
 
 ## Getting the Source
 Clone the repository with submodules:
