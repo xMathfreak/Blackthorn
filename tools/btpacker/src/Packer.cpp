@@ -44,14 +44,14 @@ bool readFile(const std::filesystem::path& path, std::vector<uint8_t>& out) {
 		return false;
 	}
 
-	if (!Blackthorn::seekTo(f, 0, SEEK_END)) {
+	if (!Blackthorn::File::seekTo(f, 0, SEEK_END)) {
 		std::fclose(f);
 		return false;
 	}
 
-	const int64_t size = Blackthorn::fileTell(f);
+	const int64_t size = Blackthorn::File::fileTell(f);
 
-	if (!Blackthorn::seekTo(f, 0, SEEK_SET)) {
+	if (!Blackthorn::File::seekTo(f, 0, SEEK_SET)) {
 		std::fclose(f);
 		return false;
 	}
@@ -63,7 +63,7 @@ bool readFile(const std::filesystem::path& path, std::vector<uint8_t>& out) {
 	}
 
 	out.resize(static_cast<size_t>(size));
-	const bool ok = Blackthorn::readExact(f, out.data(), out.size());
+	const bool ok = Blackthorn::File::readExact(f, out.data(), out.size());
 	std::fclose(f);
 
 	if (!ok) {
@@ -197,12 +197,12 @@ const char* compressionName(PackCompression c) {
  * @return true on success; emits errors to stderr on failure.
  */
 bool readHeader(std::FILE* f, BTPHeader& header, const std::string& filePath) {
-	if (!Blackthorn::seekTo(f, 0)) {
+	if (!Blackthorn::File::seekTo(f, 0)) {
 		std::cerr << "btpacker: error: seek failed in '" << filePath << "'\n";
 		return false;
 	}
 
-	if (!Blackthorn::readExact(f, &header, sizeof(BTPHeader))) {
+	if (!Blackthorn::File::readExact(f, &header, sizeof(BTPHeader))) {
 		std::cerr << "btpacker: error: cannot read header from '" << filePath << "'\n";
 		return false;
 	}
@@ -233,13 +233,13 @@ bool readTOC(
 	const std::string& filePath,
 	std::vector<BTPEntry>& entries
 ) {
-	if (!Blackthorn::seekTo(f, header.tocOffset)) {
+	if (!Blackthorn::File::seekTo(f, header.tocOffset)) {
 		std::cerr << "btpacker: error: seek to TOC failed in '" << filePath << "'\n";
 		return false;
 	}
 
 	std::vector<uint8_t> compressedTOC(static_cast<size_t>(header.tocCompSize));
-	if (!Blackthorn::readExact(f, compressedTOC.data(), compressedTOC.size())) {
+	if (!Blackthorn::File::readExact(f, compressedTOC.data(), compressedTOC.size())) {
 		std::cerr << "btpacker: error: cannot read TOC from '" << filePath << "'\n";
 		return false;
 	}
@@ -273,11 +273,11 @@ void readSymbolTable(
 	if (header.symbolTableOff == 0 || header.symbolTableSize == 0)
 		return;
 
-	if (!Blackthorn::seekTo(f, header.symbolTableOff))
+	if (!Blackthorn::File::seekTo(f, header.symbolTableOff))
 		return;
 
 	std::vector<uint8_t> block(static_cast<size_t>(header.symbolTableSize));
-	if (!Blackthorn::readExact(f, block.data(), block.size()))
+	if (!Blackthorn::File::readExact(f, block.data(), block.size()))
 		return;
 
 	const uint8_t* cursor = block.data();
@@ -381,11 +381,11 @@ std::optional<PackMetadata> readPackMetadata(std::FILE* f, const BTPHeader& head
 	if (header.metadataOff == 0 || header.metadataSize == 0)
 		return std::nullopt;
 
-	if (!Blackthorn::seekTo(f, header.metadataOff))
+	if (!Blackthorn::File::seekTo(f, header.metadataOff))
 		return std::nullopt;
 
 	std::string text(static_cast<size_t>(header.metadataSize), '\0');
-	if (!Blackthorn::readExact(f, text.data(), text.size()))
+	if (!Blackthorn::File::readExact(f, text.data(), text.size()))
 		return std::nullopt;
 
 	const nlohmann::json json = nlohmann::json::parse(text, nullptr, false);
@@ -406,11 +406,11 @@ std::optional<std::string> readMetadataBytes(std::FILE* f, const BTPHeader& head
 	if (header.metadataOff == 0 || header.metadataSize == 0)
 		return std::string();
 
-	if (!Blackthorn::seekTo(f, header.metadataOff))
+	if (!Blackthorn::File::seekTo(f, header.metadataOff))
 		return std::nullopt;
 
 	std::string text(static_cast<size_t>(header.metadataSize), '\0');
-	if (!Blackthorn::readExact(f, text.data(), text.size()))
+	if (!Blackthorn::File::readExact(f, text.data(), text.size()))
 		return std::nullopt;
 
 	return text;
@@ -445,7 +445,7 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 	}
 
 	BTPHeader header{};
-	if (!Blackthorn::writeExact(out, &header, sizeof(BTPHeader))) {
+	if (!Blackthorn::File::writeExact(out, &header, sizeof(BTPHeader))) {
 		std::cerr << "btpacker: error: cannot write header placeholder\n";
 		std::fclose(out);
 		std::filesystem::remove(opts.output);
@@ -508,7 +508,7 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 
 		const uint64_t blobHash = XXH64(compressed.data(), compressed.size(), 0);
 
-		const int64_t dataOffset = Blackthorn::fileTell(out);
+		const int64_t dataOffset = Blackthorn::File::fileTell(out);
 		if (dataOffset < 0) {
 			std::cerr << "btpacker: error: ftell failed while writing '" << assetSource << "'\n";
 			std::fclose(out);
@@ -516,7 +516,7 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 			return false;
 		}
 
-		if (!Blackthorn::writeExact(out, compressed.data(), compressed.size())) {
+		if (!Blackthorn::File::writeExact(out, compressed.data(), compressed.size())) {
 			std::cerr << "btpacker: error: write failed for asset '" << assetSource << "'\n";
 			std::fclose(out);
 			std::filesystem::remove(opts.output);
@@ -554,7 +554,7 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 		totalCompressedBytes += compressed.size();
 	}
 
-	const uint64_t tocOffset = static_cast<uint64_t>(Blackthorn::fileTell(out));
+	const uint64_t tocOffset = static_cast<uint64_t>(Blackthorn::File::fileTell(out));
 
 	const size_t tocRawSize = toc.size() * sizeof(BTPEntry);
 	std::vector<uint8_t> tocRaw(tocRawSize);
@@ -567,7 +567,7 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 		return false;
 	}
 
-	if (!Blackthorn::writeExact(out, tocCompressed.data(), tocCompressed.size())) {
+	if (!Blackthorn::File::writeExact(out, tocCompressed.data(), tocCompressed.size())) {
 		std::cerr << "btpacker: error: write failed for TOC\n";
 		std::fclose(out);
 		std::filesystem::remove(opts.output);
@@ -578,10 +578,10 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 	uint64_t symbolTableSize = 0;
 
 	if (manifest.writeSymbolTable && !symbolTableBytes.empty()) {
-		symbolTableOff = static_cast<uint64_t>(Blackthorn::fileTell(out));
+		symbolTableOff = static_cast<uint64_t>(Blackthorn::File::fileTell(out));
 		symbolTableSize = static_cast<uint64_t>(symbolTableBytes.size());
 
-		if (!Blackthorn::writeExact(out, symbolTableBytes.data(), symbolTableBytes.size())) {
+		if (!Blackthorn::File::writeExact(out, symbolTableBytes.data(), symbolTableBytes.size())) {
 			std::cerr << "btpacker: error: write failed for symbol table\n";
 			std::fclose(out);
 			std::filesystem::remove(opts.output);
@@ -596,10 +596,10 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 	if (packMetadata) {
 		metaText = serializePackMetadata(*packMetadata);
 
-		metadataOff = static_cast<uint64_t>(Blackthorn::fileTell(out));
+		metadataOff = static_cast<uint64_t>(Blackthorn::File::fileTell(out));
 		metadataSize = static_cast<uint64_t>(metaText.size());
 
-		if (!Blackthorn::writeExact(out, metaText.data(), metaText.size())) {
+		if (!Blackthorn::File::writeExact(out, metaText.data(), metaText.size())) {
 			std::cerr << "btpacker: error: write failed for pack metadata\n";
 			std::fclose(out);
 			std::filesystem::remove(opts.output);
@@ -619,7 +619,7 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 	header.metadataOff = metadataOff;
 	header.metadataSize = metadataSize;
 
-	if (!Blackthorn::seekTo(out, 0) || !Blackthorn::writeExact(out, &header, sizeof(BTPHeader))) {
+	if (!Blackthorn::File::seekTo(out, 0) || !Blackthorn::File::writeExact(out, &header, sizeof(BTPHeader))) {
 		std::cerr << "btpacker: error: failed to patch header\n";
 		std::fclose(out);
 		std::filesystem::remove(opts.output);
@@ -676,7 +676,7 @@ bool Packer::verify(const std::filesystem::path& btpPath, std::ostream& log) {
 	int failed = 0;
 
 	for (const BTPEntry& entry : entries) {
-		if (!Blackthorn::seekTo(f, entry.dataOffset)) {
+		if (!Blackthorn::File::seekTo(f, entry.dataOffset)) {
 			std::cerr << "  FAIL  0x" << std::hex << entry.assetID
 					  << "; seek error\n" << std::dec;
 			++failed;
@@ -684,7 +684,7 @@ bool Packer::verify(const std::filesystem::path& btpPath, std::ostream& log) {
 		}
 
 		std::vector<uint8_t> compressed(static_cast<size_t>(entry.compressedSize));
-		if (!Blackthorn::readExact(f, compressed.data(), compressed.size())) {
+		if (!Blackthorn::File::readExact(f, compressed.data(), compressed.size())) {
 			std::cerr << "  FAIL  0x" << std::hex << entry.assetID
 					  << "; read error\n" << std::dec;
 
@@ -909,7 +909,7 @@ bool Packer::unpack(
 	bool anyFailed = false;
 
 	for (const BTPEntry& entry : entries) {
-		if (!Blackthorn::seekTo(f, entry.dataOffset)) {
+		if (!Blackthorn::File::seekTo(f, entry.dataOffset)) {
 			std::cerr << "btpacker: error: seek failed for entry 0x"
 					  << std::hex << entry.assetID << std::dec << "\n";
 			anyFailed = true;
@@ -917,7 +917,7 @@ bool Packer::unpack(
 		}
 
 		std::vector<uint8_t> compressed(static_cast<size_t>(entry.compressedSize));
-		if (!Blackthorn::readExact(f, compressed.data(), compressed.size())) {
+		if (!Blackthorn::File::readExact(f, compressed.data(), compressed.size())) {
 			std::cerr << "btpacker: error: read failed for entry 0x"
 					  << std::hex << entry.assetID << std::dec << "\n";
 
@@ -962,7 +962,7 @@ bool Packer::unpack(
 			continue;
 		}
 
-		const bool wrote = Blackthorn::writeExact(outF, raw.data(), raw.size());
+		const bool wrote = Blackthorn::File::writeExact(outF, raw.data(), raw.size());
 		std::fclose(outF);
 
 		if (!wrote) {

@@ -15,19 +15,6 @@
 
 namespace Blackthorn::Assets {
 
-namespace Detail {
-
-struct FileCloser {
-	void operator()(std::FILE* f) const noexcept {
-		if (f)
-			std::fclose(f);
-	}
-};
-
-using FilePtr = std::unique_ptr<std::FILE, FileCloser>;
-
-} // namespace Detail
-
 /**
  * @brief Streams a loose file from disk.
  *
@@ -45,7 +32,7 @@ public:
 		if (ec)
 			return nullptr;
 
-		Detail::FilePtr file(std::fopen(path.string().c_str(), "rb"));
+		File::FilePtr file(std::fopen(path.string().c_str(), "rb"));
 		if (!file)
 			return nullptr;
 
@@ -58,7 +45,7 @@ public:
 	[[nodiscard]] U64 tell() const override { return position; }
 
 	bool seek(U64 offset) override {
-		if (offset > fileSize || !Blackthorn::seekTo(file.get(), offset)) {
+		if (offset > fileSize || !Blackthorn::File::seekTo(file.get(), offset)) {
 			failed = true;
 			return false;
 		}
@@ -85,12 +72,12 @@ public:
 	[[nodiscard]] bool ok() const override { return !failed; }
 
 private:
-	LooseAssetStream(Detail::FilePtr f, U64 sz)
+	LooseAssetStream(File::FilePtr f, U64 sz)
 		: file(std::move(f))
 		, fileSize(sz)
 	{}
 
-	Detail::FilePtr file;
+	File::FilePtr file;
 	U64 fileSize = 0;
 	U64 position = 0;
 	bool failed = false;
@@ -128,7 +115,7 @@ public:
 		if (dataOffset > packBytes || length > packBytes - dataOffset)
 			return nullptr;
 
-		Detail::FilePtr file(std::fopen(packPath.string().c_str(), "rb"));
+		File::FilePtr file(std::fopen(packPath.string().c_str(), "rb"));
 		if (!file)
 			return nullptr;
 
@@ -141,7 +128,7 @@ public:
 	[[nodiscard]] U64 tell() const override { return position; }
 
 	bool seek(U64 offset) override {
-		if (offset > length || !Blackthorn::seekTo(file.get(), dataOffset + offset)) {
+		if (offset > length || !Blackthorn::File::seekTo(file.get(), dataOffset + offset)) {
 			failed = true;
 			return false;
 		}
@@ -168,16 +155,16 @@ public:
 	[[nodiscard]] bool ok() const override { return !failed; }
 
 private:
-	PackedAssetStream(Detail::FilePtr f, U64 offset, U64 len)
+	PackedAssetStream(File::FilePtr f, U64 offset, U64 len)
 		: file(std::move(f))
 		, dataOffset(offset)
 		, length(len)
 	{
 		// Position the handle at the start of the entry. The open succeeded, so this seek is expected to succeed.
-		Blackthorn::seekTo(file.get(), dataOffset);
+		Blackthorn::File::seekTo(file.get(), dataOffset);
 	}
 
-	Detail::FilePtr file;
+	File::FilePtr file;
 	U64 dataOffset = 0;
 	U64 length = 0;
 	U64 position = 0;

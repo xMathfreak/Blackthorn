@@ -2,8 +2,9 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <memory>
 
-namespace Blackthorn {
+namespace Blackthorn::File {
 
 /**
  * @brief Seeks an open FILE* to a byte offset relative to @p origin.
@@ -38,4 +39,13 @@ inline bool writeExact(std::FILE* f, const void* src, size_t count) {
 	return std::fwrite(src, 1, count, f) == count;
 }
 
-} // namespace Blackthorn
+struct FileCloser {
+	void operator()(std::FILE* f) const noexcept {
+		if (f)
+			std::fclose(f);
+	}
+};
+
+using FilePtr = std::unique_ptr<std::FILE, FileCloser>;
+
+} // namespace Blackthorn::File

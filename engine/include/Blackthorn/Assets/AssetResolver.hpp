@@ -1,12 +1,10 @@
 #pragma once
 
-#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <shared_mutex>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "AssetNormalize.hpp"
 #include "AssetReference.hpp"

@@ -33,7 +33,7 @@ bool PackMount::mount(const std::filesystem::path& path, U32 priority) {
 	}
 
 	BTPHeader header{};
-	if (!readExact(file, &header, sizeof(BTPHeader))) {
+	if (!File::readExact(file, &header, sizeof(BTPHeader))) {
 		BT_ERROR("PackMount: '{}': could not read header", path.string());
 		std::fclose(file);
 		return false;
@@ -85,13 +85,13 @@ bool PackMount::mount(const std::filesystem::path& path, U32 priority) {
 }
 
 bool PackMount::loadTOC(std::FILE* file, const BTPHeader& header) {
-	if (!seekTo(file, header.tocOffset)) {
+	if (!File::seekTo(file, header.tocOffset)) {
 		BT_ERROR("PackMount: '{}': seek to TOC offset {} failed", packPath.string(), header.tocOffset);
 		return false;
 	}
 
 	std::vector<U8> compressedTOC(static_cast<size_t>(header.tocCompSize));
-	if (!readExact(file, compressedTOC.data(), compressedTOC.size())) {
+	if (!File::readExact(file, compressedTOC.data(), compressedTOC.size())) {
 		BT_ERROR("PackMount: '{}': could not read {} TOC bytes", packPath.string(), header.tocCompSize);
 		return false;
 	}
@@ -157,13 +157,13 @@ bool PackMount::loadTOC(std::FILE* file, const BTPHeader& header) {
 
 #ifdef BLACKTHORN_DEBUG
 void PackMount::loadSymbolTable(std::FILE* file, const BTPHeader& header) {
-	if (!seekTo(file, header.symbolTableOff)) {
+	if (!File::seekTo(file, header.symbolTableOff)) {
 		BT_WARN("PackMount: '{}': seek to symbol table failed", packPath.string());
 		return;
 	}
 
 	std::vector<U8> block(static_cast<size_t>(header.symbolTableSize));
-	if (!readExact(file, block.data(), block.size())) {
+	if (!File::readExact(file, block.data(), block.size())) {
 		BT_WARN("PackMount: '{}': could not read symbol table", packPath.string());
 		return;
 	}
@@ -252,7 +252,7 @@ std::optional<PackedAssetData> PackMount::read(U64 assetID) const {
 		return std::nullopt;
 	}
 
-	if (!seekTo(file, entry.dataOffset)) {
+	if (!File::seekTo(file, entry.dataOffset)) {
 		BT_ERROR(
 			"PackMount: seek to offset {} failed in '{}'",
 			entry.dataOffset, packPath.string()
@@ -262,7 +262,7 @@ std::optional<PackedAssetData> PackMount::read(U64 assetID) const {
 	}
 
 	std::vector<U8> compressed(static_cast<size_t>(entry.compressedSize));
-	if (!readExact(file, compressed.data(), compressed.size())) {
+	if (!File::readExact(file, compressed.data(), compressed.size())) {
 		BT_ERROR(
 			"PackMount: could not read {} compressed bytes for asset 0x{:016X} in '{}'",
 			entry.compressedSize, assetID, packPath.string()
@@ -360,13 +360,13 @@ std::string PackMount::readMetadataBytes(std::FILE* file, const BTPHeader& heade
 	if (header.metadataOff == 0 || header.metadataSize == 0)
 		return {};
 
-	if (!seekTo(file, header.metadataOff)) {
+	if (!File::seekTo(file, header.metadataOff)) {
 		BT_WARN("PackMount: '{}': seek to metadata block failed", packPath.string());
 		return {};
 	}
 
 	std::string text(static_cast<size_t>(header.metadataSize), '\0');
-	if (!readExact(file, text.data(), text.size())) {
+	if (!File::readExact(file, text.data(), text.size())) {
 		BT_WARN("PackMount: '{}': could not read metadata block", packPath.string());
 		return {};
 	}
