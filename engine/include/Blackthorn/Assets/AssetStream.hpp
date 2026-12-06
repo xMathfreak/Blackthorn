@@ -9,48 +9,11 @@
 #include <system_error>
 
 #include "Blackthorn/Core/Export.hpp"
-#include "FileIO.hpp"
+#include "Blackthorn/IO/InputStream.hpp"
 #include "Blackthorn/Types/Numeric.hpp"
+#include "FileIO.hpp"
 
-#include "Blackthorn/Debug/Logger.hpp"
 namespace Blackthorn::Assets {
-
-/**
- * @class AssetStream
- * @brief Incremental, seekable byte source for one asset.
- *
- * A stream is a view over one asset's uncompressed bytes. It holds its own file
- * handle, so it stays valid if the pack it came from is unmounted, and it must be
- * used by one thread at a time.
- *
- * read() returns 0 at end of stream and also on error. Check ok() after a short
- * or zero read to tell the two apart.
- */
-class BLACKTHORN_API AssetStream {
-public:
-	virtual ~AssetStream() = default;
-
-	/// Total uncompressed size of the asset, in bytes.
-	[[nodiscard]] virtual U64 size() const = 0;
-
-	/// Current read position.
-	[[nodiscard]] virtual U64 tell() const = 0;
-
-	/**
-	 * @brief Moves the read position to @p offset, from the start of the asset.
-	 * @return false if @p offset is past the end, or the seek failed.
-	 */
-	virtual bool seek(U64 offset) = 0;
-
-	/**
-	 * @brief Reads up to dst.size() bytes at the current position.
-	 * @return The number of bytes read. 0 means end of stream or an error; check ok().
-	 */
-	virtual size_t read(std::span<U8> dst) = 0;
-
-	/// False once an I/O error has occurred. Stays false for the rest of the stream's life.
-	[[nodiscard]] virtual bool ok() const = 0;
-};
 
 namespace Detail {
 
@@ -71,7 +34,7 @@ using FilePtr = std::unique_ptr<std::FILE, FileCloser>;
  * Use LooseAssetStream::open(); the constructor is private so a stream can't
  * exist without an open file.
  */
-class BLACKTHORN_API LooseAssetStream final : public AssetStream {
+class BLACKTHORN_API LooseAssetStream final : public IO::InputStream {
 public:
 	/**
 	 * @return The stream, or nullptr if the file can't be opened or sized.
@@ -140,7 +103,7 @@ private:
  * uncompressed entries can be streamed; compressed entries are rejected by
  * PackMount::open().
  */
-class BLACKTHORN_API PackedAssetStream final : public AssetStream {
+class BLACKTHORN_API PackedAssetStream final : public IO::InputStream {
 public:
 	/**
 	 * @brief Opens a stream over one entry's bytes.
@@ -229,7 +192,7 @@ private:
  * must outlive any voice streaming it, the same rule in-memory decoders already
  * followed.
  */
-class BLACKTHORN_API MemoryAssetStream final : public AssetStream {
+class BLACKTHORN_API MemoryAssetStream final : public IO::InputStream {
 public:
 	MemoryAssetStream(const U8* data, size_t byteCount)
 		: bytes(data)

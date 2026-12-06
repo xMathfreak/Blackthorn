@@ -119,7 +119,7 @@ public:
 	 *
 	 * @param id A canonical ID, normalized before use.
 	 */
-	std::unique_ptr<AssetStream> open(std::string_view id) const;
+	std::unique_ptr<IO::InputStream> open(std::string_view id) const;
 
 	/**
 	 * @brief Resolves a reference written inside the asset with ID @p baseID.

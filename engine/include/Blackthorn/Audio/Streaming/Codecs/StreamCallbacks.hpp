@@ -18,13 +18,13 @@ enum class SeekOrigin : U8 {
 /**
  * @brief Read callback for dr_wav, dr_flac, and dr_mp3. Forwards to the stream.
  *
- * @param user  The Assets::AssetStream* passed at init.
+ * @param user  The IO::InputStream* passed at init.
  * @param dst   Destination buffer from the decoder.
  * @param bytes Maximum bytes to read.
  * @return Bytes actually read. Fewer than requested means end of stream or error.
  */
 inline size_t read(void* user, void* dst, size_t bytes) {
-	auto* stream = static_cast<Assets::AssetStream*>(user);
+	auto* stream = static_cast<IO::InputStream*>(user);
 	return stream->read(std::span<U8>(static_cast<U8*>(dst), bytes));
 }
 
@@ -34,13 +34,13 @@ inline size_t read(void* user, void* dst, size_t bytes) {
  * The dr_* libraries only use "start" and "current" origins, so this takes a
  * bool instead of each library's origin enum. Each codec converts its own enum.
  *
- * @param user      The Assets::AssetStream* passed at init.
+ * @param user      The IO::InputStream* passed at init.
  * @param offset    Signed offset from the origin.
  * @param fromStart true for an origin at the start of the stream, false for the current position.
  * @return true on success.
  */
 inline bool seek(void* user, int offset, SeekOrigin origin) {
-	auto* stream = static_cast<Assets::AssetStream*>(user);
+	auto* stream = static_cast<IO::InputStream*>(user);
 
 	U64 base = 0;
 

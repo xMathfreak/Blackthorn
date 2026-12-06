@@ -36,7 +36,7 @@ size_t onFlacRead(void* user, void* dst, size_t bytes) {
 }
 
 drflac_bool32 onFlacTell(void* user, drflac_int64* cursor) {
-	auto* stream = static_cast<Assets::AssetStream*>(user);
+	auto* stream = static_cast<IO::InputStream*>(user);
 	*cursor = static_cast<drflac_int64>(stream->tell());
 	return DRFLAC_TRUE;
 }
@@ -46,7 +46,7 @@ drflac_bool32 onFlacTell(void* user, drflac_int64* cursor) {
 struct FlacStreamDecoder::Impl {
 	drflac* flac = nullptr;
 
-	std::unique_ptr<Assets::AssetStream> stream; ///< Owned source for openStream(); null for path/memory opens.
+	std::unique_ptr<IO::InputStream> stream; ///< Owned source for openStream(); null for path/memory opens.
 
 	bool open = false;
 
@@ -121,7 +121,7 @@ bool FlacStreamDecoder::openMemory(const U8* data, size_t size) {
 	return true;
 }
 
-bool FlacStreamDecoder::openStream(std::unique_ptr<Assets::AssetStream> stream) {
+bool FlacStreamDecoder::openStream(std::unique_ptr<IO::InputStream> stream) {
 	close();
 
 	if (!stream) {

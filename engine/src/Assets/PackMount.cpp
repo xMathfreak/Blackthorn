@@ -223,7 +223,7 @@ std::optional<PackedAssetInfo> PackMount::find(U64 assetID) const {
 	return info;
 }
 
-std::unique_ptr<AssetStream> PackMount::open(U64 assetID) const {
+std::unique_ptr<IO::InputStream> PackMount::open(U64 assetID) const {
 	const auto it = contentMap.find(assetID);
 	if (it == contentMap.end())
 		return nullptr;

@@ -79,7 +79,7 @@ long memTell(void* datasource) {
 }
 
 /**
- * @brief Callbacks for openStream(). The datasource is an Assets::AssetStream*.
+ * @brief Callbacks for openStream(). The datasource is an IO::InputStream*.
  *
  * The stream is owned by the decoder, so close_func does nothing. The decoder
  * resets the stream after ov_clear(), which is what actually closes it.
@@ -88,13 +88,13 @@ size_t streamRead(void* ptr, size_t size, size_t nmemb, void* datasource) {
 	if (size == 0)
 		return 0;
 
-	auto* stream = static_cast<Assets::AssetStream*>(datasource);
+	auto* stream = static_cast<IO::InputStream*>(datasource);
 	const size_t bytes = stream->read(std::span<U8>(static_cast<U8*>(ptr), size * nmemb));
 	return bytes / size;
 }
 
 int streamSeek(void* datasource, ogg_int64_t offset, int whence) {
-	auto* stream = static_cast<Assets::AssetStream*>(datasource);
+	auto* stream = static_cast<IO::InputStream*>(datasource);
 
 	int64_t target = 0;
 
@@ -123,7 +123,7 @@ int streamClose(void* /*datasource*/) {
 }
 
 long streamTell(void* datasource) {
-	auto* stream = static_cast<Assets::AssetStream*>(datasource);
+	auto* stream = static_cast<IO::InputStream*>(datasource);
 	return static_cast<long>(stream->tell());
 }
 
@@ -144,7 +144,7 @@ struct OggStreamDecoder::Impl {
 	AudioMetadata metadata{};
 	MemorySource memSource;
 
-	std::unique_ptr<Assets::AssetStream> stream; ///< Owned source for openStream(); null for path/memory opens.
+	std::unique_ptr<IO::InputStream> stream; ///< Owned source for openStream(); null for path/memory opens.
 };
 
 OggStreamDecoder::OggStreamDecoder()
@@ -246,7 +246,7 @@ bool OggStreamDecoder::openMemory(const U8* data, size_t size) {
 	return true;
 }
 
-bool OggStreamDecoder::openStream(std::unique_ptr<Assets::AssetStream> stream) {
+bool OggStreamDecoder::openStream(std::unique_ptr<IO::InputStream> stream) {
 	close();
 
 	if (!stream) {

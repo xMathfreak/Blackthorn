@@ -17,7 +17,7 @@ namespace {
 /**
  * @brief Reads a whole stream into a fresh buffer. Fails on any short read or I/O error.
  */
-std::optional<AssetBytes> readAllFrom(AssetStream& stream, const std::string& id, const std::string& sourcePath) {
+std::optional<AssetBytes> readAllFrom(IO::InputStream& stream, const std::string& id, const std::string& sourcePath) {
 	std::vector<U8> bytes(static_cast<size_t>(stream.size()));
 
 	size_t total = 0;
@@ -93,7 +93,7 @@ void AssetResolver::unmount(const std::filesystem::path& path) {
 		mounts[i].packPriority = i;
 }
 
-std::unique_ptr<AssetStream> AssetResolver::open(std::string_view id) const {
+std::unique_ptr<IO::InputStream> AssetResolver::open(std::string_view id) const {
 	const auto norm = Blackthorn::normalizeAssetPath(id);
 	if (!norm) {
 		BT_WARN("AssetResolver: invalid asset ID '{}'", std::string(id));

@@ -10,7 +10,7 @@ namespace Blackthorn::Audio::Streaming {
 struct WavStreamDecoder::Impl {
 	drwav wav{};
 
-	std::unique_ptr<Assets::AssetStream> stream; ///< Owned source for openStream(); null for path/memory opens.
+	std::unique_ptr<IO::InputStream> stream; ///< Owned source for openStream(); null for path/memory opens.
 
 	bool open = false;
 
@@ -123,14 +123,14 @@ drwav_bool32 onWavSeek(void* user, int offset, drwav_seek_origin origin) {
 }
 
 drwav_bool32 onWavTell(void* user, drwav_int64* cursor) {
-	auto* stream = static_cast<Assets::AssetStream*>(user);
+	auto* stream = static_cast<IO::InputStream*>(user);
 	*cursor = static_cast<drwav_int64>(stream->tell());
 	return DRWAV_TRUE;
 }
 
 } // namespace
 
-bool WavStreamDecoder::openStream(std::unique_ptr<Assets::AssetStream> stream) {
+bool WavStreamDecoder::openStream(std::unique_ptr<IO::InputStream> stream) {
 	close();
 
 	if (!stream) {

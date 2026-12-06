@@ -79,7 +79,7 @@ public:
 	 * @param stream The source bytes, positioned at the start of the encoded audio.
 	 * @return true on success.
 	 */
-	virtual bool openStream(std::unique_ptr<Assets::AssetStream> stream) {
+	virtual bool openStream(std::unique_ptr<IO::InputStream> stream) {
 		(void)stream;
 		return false;
 	}

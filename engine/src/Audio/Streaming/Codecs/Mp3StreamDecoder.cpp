@@ -36,7 +36,7 @@ size_t onMp3Read(void* user, void* dst, size_t bytes) {
 }
 
 drmp3_bool32 onMp3Tell(void* user, drmp3_int64* cursor) {
-	auto* stream = static_cast<Assets::AssetStream*>(user);
+	auto* stream = static_cast<IO::InputStream*>(user);
 	*cursor = static_cast<drmp3_int64>(stream->tell());
 	return DRMP3_TRUE;
 }
@@ -46,7 +46,7 @@ drmp3_bool32 onMp3Tell(void* user, drmp3_int64* cursor) {
 struct Mp3StreamDecoder::Impl {
 	drmp3 mp3{};
 
-	std::unique_ptr<Assets::AssetStream> stream; ///< Owned source for openStream(); null for path/memory opens.
+	std::unique_ptr<IO::InputStream> stream; ///< Owned source for openStream(); null for path/memory opens.
 
 	std::vector<drmp3_seek_point> seekPoints;
 
@@ -88,7 +88,7 @@ bool Mp3StreamDecoder::openMemory(const U8* data, size_t size) {
 	return finalizeAfterInit("<memory>");
 }
 
-bool Mp3StreamDecoder::openStream(std::unique_ptr<Assets::AssetStream> stream) {
+bool Mp3StreamDecoder::openStream(std::unique_ptr<IO::InputStream> stream) {
 	close();
 
 	if (!stream) {

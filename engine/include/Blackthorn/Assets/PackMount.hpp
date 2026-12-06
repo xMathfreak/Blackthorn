@@ -136,7 +136,7 @@ public:
 	 *
 	 * @param assetID xxHash64 of the canonical asset ID.
 	 */
-	std::unique_ptr<AssetStream> open(U64 assetID) const;
+	std::unique_ptr<IO::InputStream> open(U64 assetID) const;
 
 #ifdef BLACKTHORN_DEBUG
 	/**
