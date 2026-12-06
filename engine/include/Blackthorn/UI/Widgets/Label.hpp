@@ -29,6 +29,7 @@ protected:
 	float zDepth = Graphics::RenderLayers::UI + 1.0f;
 	Math::Color textColor = Math::Colors::White;
 	float textScale = 1.0f;
+	float maxWidth = 0.0f;
 	Mode renderMode = Mode::Dynamic;
 	Text::Alignment textAlignment = Text::Alignment::Left;
 
@@ -66,6 +67,9 @@ public:
 
 	void setZDepth(float z);
 	float getZDepth() const { return zDepth; }
+
+	void setMaxWidth(float w);
+	float getMaxWidth() const { return maxWidth; }
 
 	void markLayoutDirty() override;
 };
