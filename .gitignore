@@ -1,12 +1,11 @@
 .cache/
-assets/*
+assets/
 build/
 dist/
 lib/
 logs/
 saves/
 
-!assets/shaders/
 !engine/include/Blackthorn/saves/
 !engine/include/assets/
 !engine/src/assets/
