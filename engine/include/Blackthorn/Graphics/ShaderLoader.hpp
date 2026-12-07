@@ -25,8 +25,8 @@ namespace Blackthorn::Graphics {
  * its vertex shader's ID. The fragment shader is a second canonical ID.
  *
  * @code
- * manager.load<Shader>("assets/shaders/sprite.vert", ShaderParams{
- *     "assets/shaders/sprite.vert", "assets/shaders/sprite.frag" });
+ * manager.load<Shader>("resources/engine/shaders/sprite.vert", ShaderParams{
+ *     "resources/engine/shaders/sprite.vert", "resources/engine/shaders/sprite.frag" });
  * @endcode
  */
 struct BLACKTHORN_API ShaderParams final : Assets::AssetLoadParams {

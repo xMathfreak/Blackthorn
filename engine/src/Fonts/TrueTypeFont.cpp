@@ -38,8 +38,8 @@ void TrueTypeFont::initializeShader() {
 	if (!shader) {
 		shader = std::make_shared<Graphics::Shader>();
 
-		auto vertex = Resources::find("../assets/shaders/font_ttf.vert");
-		auto frag = Resources::find("../assets/shaders/font_ttf.frag");
+		auto vertex = Resources::find("../resources/engine/shaders/font_ttf.vert");
+		auto frag = Resources::find("../resources/engine/shaders/font_ttf.frag");
 
 		shader->compileFromSource(
 			{reinterpret_cast<const char*>(vertex->data), vertex->size},

@@ -72,8 +72,8 @@ void ParticleRenderer::initShader() {
 	if (!shader) {
 		shader = std::make_shared<Graphics::Shader>();
 
-		auto vertex = Resources::find("../assets/shaders/particle.vert");
-		auto frag = Resources::find("../assets/shaders/particle.frag");
+		auto vertex = Resources::find("../resources/engine/shaders/particle.vert");
+		auto frag = Resources::find("../resources/engine/shaders/particle.frag");
 
 		shader->compileFromSource(
 			{reinterpret_cast<const char*>(vertex->data), vertex->size},

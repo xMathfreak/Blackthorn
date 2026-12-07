@@ -99,8 +99,8 @@ void Renderer::initQuadBuffers() {
 void Renderer::initShader() {
 	shader = std::make_unique<Shader>();
 
-	auto vertex = Resources::find("../assets/shaders/default.vert");
-	auto frag = Resources::find("../assets/shaders/default.frag");
+	auto vertex = Resources::find("../resources/engine/shaders/default.vert");
+	auto frag = Resources::find("../resources/engine/shaders/default.frag");
 
 	shader->compileFromSource(
 		{reinterpret_cast<const char*>(vertex->data), vertex->size},
@@ -122,8 +122,8 @@ void Renderer::initScreenPass() {
 void Renderer::initWhiteTexture() {
 	whiteTexture = std::make_unique<Texture>(Texture::createDefault());
 
-	auto vertex = Resources::find("../assets/shaders/screen.vert");
-	auto frag = Resources::find("../assets/shaders/screen.frag");
+	auto vertex = Resources::find("../resources/engine/shaders/screen.vert");
+	auto frag = Resources::find("../resources/engine/shaders/screen.frag");
 
 	screenShader = std::make_unique<Shader>();
 	screenShader->compileFromSource(

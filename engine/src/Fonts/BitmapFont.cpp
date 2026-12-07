@@ -547,8 +547,8 @@ void BitmapFont::initializeShader() {
 	if (!shader) {
 		shader = std::make_shared<Graphics::Shader>();
 
-		auto vertex = Resources::find("../assets/shaders/font_bitmap.vert");
-		auto frag = Resources::find("../assets/shaders/font_bitmap.frag");
+		auto vertex = Resources::find("../resources/engine/shaders/font_bitmap.vert");
+		auto frag = Resources::find("../resources/engine/shaders/font_bitmap.frag");
 
 		shader->compileFromSource(
 			{reinterpret_cast<const char*>(vertex->data), vertex->size},
