@@ -21,7 +21,7 @@ Logger::~Logger() {
 	shutdown();
 }
 
-void Logger::init(const LoggerConfig& cfg) {
+void Logger::init(const PathResolver& pathResolver, const LoggerConfig& cfg) {
 	std::lock_guard<std::mutex> lock(mutex);
 
 	if (file.is_open())
@@ -37,7 +37,7 @@ void Logger::init(const LoggerConfig& cfg) {
 		currentLevel = LogLevel::Info;
 	#endif
 
-	openFile();
+	openFile(pathResolver);
 
 	if (file.is_open()) {
 		initialized = true;
@@ -79,23 +79,25 @@ bool Logger::isOpen() const {
 	return file.is_open();
 }
 
-void Logger::openFile() {
+void Logger::openFile(const PathResolver& pathResolver) {
 	namespace fs = std::filesystem;
 
+	auto resolvedDirectory = pathResolver.resolve(config.directory);
+
 	std::error_code ec;
-	fs::create_directories(config.directory, ec);
+	fs::create_directories(resolvedDirectory, ec);
 
 	if (ec) {
 		SDL_LogError(
 			SDL_LOG_CATEGORY_APPLICATION,
-			"Logger: failed to create log directory '%s': %s",
-			config.directory.c_str(),
+			"Logger: failed to create log directory '%ls': %s",
+			resolvedDirectory.c_str(),
 			ec.message().c_str()
 		);
 		return;
 	}
 
-	fs::path path = fs::path(config.directory) / config.filename;
+	fs::path path = resolvedDirectory / config.filename;
 	file.open(path, std::ios::out | std::ios::trunc);
 
 	if (!file.is_open()) {

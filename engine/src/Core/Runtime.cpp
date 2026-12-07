@@ -8,8 +8,6 @@
 #include "Blackthorn/Core/Settings.hpp"
 #include "Blackthorn/Core/SimClock.hpp"
 #include "Blackthorn/Core/SimClock.hpp"
-#include "Blackthorn/Scene/ISimContext.hpp"
-#include "Blackthorn/Scene/SceneManager.hpp"
 #include "Blackthorn/Debug/Logger.hpp"
 #include "Blackthorn/Debug/Profiler.hpp"
 #include "Blackthorn/Jobs/JobSystem.hpp"
@@ -19,9 +17,11 @@
 #include "Blackthorn/Saves/Sections/ClockSaveSection.hpp"
 #include "Blackthorn/Saves/Sections/MetaSaveSection.hpp"
 #include "Blackthorn/Saves/Sections/WorldSaveSection.hpp"
-#include "Scene/SimContext.hpp"
+#include "Blackthorn/Scene/ISimContext.hpp"
+#include "Blackthorn/Scene/SceneManager.hpp"
 #include "Blackthorn/Threads/Relax.hpp"
 #include "Blackthorn/Threads/ThreadRegistry.hpp"
+#include "Scene/SimContext.hpp"
 
 namespace Blackthorn {
 
@@ -44,13 +44,15 @@ bool Runtime::init(const EngineConfig& cfg) {
 		return false;
 	}
 
-	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING, cfg.metadata.name.c_str());
-	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_VERSION_STRING, cfg.metadata.version.c_str());
-	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_IDENTIFIER_STRING, cfg.metadata.identifier.c_str());
-	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_CREATOR_STRING, cfg.metadata.author.c_str());
-	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_COPYRIGHT_STRING, cfg.metadata.copyright.c_str());
-	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_URL_STRING, cfg.metadata.url.c_str());
-	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_TYPE_STRING, cfg.metadata.type.c_str());
+	config = cfg;
+
+	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING, config.metadata.name.c_str());
+	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_VERSION_STRING, config.metadata.version.c_str());
+	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_IDENTIFIER_STRING, config.metadata.identifier.c_str());
+	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_CREATOR_STRING, config.metadata.author.c_str());
+	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_COPYRIGHT_STRING, config.metadata.copyright.c_str());
+	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_URL_STRING, config.metadata.url.c_str());
+	SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_TYPE_STRING, config.metadata.type.c_str());
 	SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE, "Game");
 
 	#ifdef BLACKTHORN_DEBUG
@@ -59,27 +61,31 @@ bool Runtime::init(const EngineConfig& cfg) {
 		SDL_SetLogPriorities(SDL_LOG_PRIORITY_INFO);
 	#endif
 
-	config = cfg;
+	if (!pathResolver.init(config.prefPath)) {
+		BT_WARN("Engine: Path resolver initialization failed. "
+			"Persistent data paths will be relative to the current working directory."
+		);
+	}
 
 	Threads::ThreadRegistry::instance().registerCurrent("Main");
-	Debug::Logger::instance().init(cfg.debug.logger);
+	Debug::Logger::instance().init(pathResolver, config.debug.logger);
 
 	BT_LOG("Engine: Initializing");
 
 	auto& settings = Core::Settings::instance();
-	settings.loadFromFile(cfg.settingsFilePath);
+	settings.loadFromFile(pathResolver.resolve(config.settingsFilePath));
 
 	registerDefaultSettings(settings);
 	onRegisterSettings(settings);
 
 	if (settings.isDirty())
-		settings.saveToFile(cfg.settingsFilePath);
+		settings.saveToFile(pathResolver.resolve(config.settingsFilePath));
 
 	registerEngineCallbacks(settings);
 
 	simClock = std::make_unique<Core::SimClock>(
-		cfg.timing.fixedDeltaTime,
-		cfg.timing.initialTick
+		config.timing.fixedDeltaTime,
+		config.timing.initialTick
 	);
 
 	#ifdef BLACKTHORN_HEADLESS
@@ -93,7 +99,7 @@ bool Runtime::init(const EngineConfig& cfg) {
 	}
 
 	jobSystem = std::make_unique<Jobs::JobSystem>(
-		cfg.threading.jobWorkerCount
+		config.threading.jobWorkerCount
 	);
 
 	assetManager = std::make_unique<Assets::AssetManager>(
@@ -102,7 +108,7 @@ bool Runtime::init(const EngineConfig& cfg) {
 
 	BT_LOG("AssetManager: Initialized");
 
-	connectionManager = std::make_unique<Net::ConnectionManager>(cfg.net);
+	connectionManager = std::make_unique<Net::ConnectionManager>(config.net);
 
 	initSaveManager();
 
@@ -144,7 +150,7 @@ void Runtime::shutdown() {
 	saveManager.reset();
 
 	if (s.isDirty())
-		s.saveToFile(config.settingsFilePath);
+		s.saveToFile(pathResolver.resolve(config.settingsFilePath));
 
 	connectionManager->stop();
 	assetManager.reset();
@@ -359,7 +365,7 @@ void Runtime::cleanupInitialization() {
 }
 
 void Runtime::initSaveManager() {
-	saveManager = std::make_unique<Saves::SaveManager>(config.save);
+	saveManager = std::make_unique<Saves::SaveManager>(pathResolver, config.save);
 
 	Saves::Sections::WorldSaveSection::registerTypes();
 
@@ -387,7 +393,7 @@ void Runtime::initSaveManager() {
 	BT_LOG(
 		"SaveManager: Ready (dir: '{}', ext: '{}', backup ext: '{}', "
 		"compression: {}, encryption: {}, backups: {})",
-		config.save.directory,
+		config.save.directory.generic_string(),
 		config.save.extension,
 		config.save.backupExtension,
 		config.save.compressionLevel > 0

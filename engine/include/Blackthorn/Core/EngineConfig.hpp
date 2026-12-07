@@ -4,6 +4,7 @@
 #include <string>
 
 #include "Blackthorn/Core/Export.hpp"
+#include "Blackthorn/Core/PrefPathConfig.hpp"
 #include "Blackthorn/Types/Numeric.hpp"
 
 #include "Blackthorn/Assets/AssetConfig.hpp"
@@ -46,6 +47,7 @@ struct BLACKTHORN_API EngineConfig {
 	Net::ConnectionConfig net;
 	WindowConfig window;
 	TimingConfig timing;
+	PrefPathConfig prefPath;
 	Graphics::RenderConfig render;
 	Fonts::FontConfig fonts;
 	Audio::AudioConfig audio;

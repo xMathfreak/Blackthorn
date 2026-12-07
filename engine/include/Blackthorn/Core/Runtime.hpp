@@ -6,6 +6,7 @@
 #include "Blackthorn/Core/CachedSetting.hpp"
 #include "Blackthorn/Core/EngineConfig.hpp"
 #include "Blackthorn/Core/Export.hpp"
+#include "Blackthorn/Core/PathResolver.hpp"
 #include "Blackthorn/Localization/LocalizationManager.hpp"
 
 namespace Blackthorn {
@@ -135,6 +136,7 @@ public:
 	Net::ConnectionManager& getConnectionManager() { return *connectionManager; }
 	Saves::SaveManager& getSaveManager() { return *saveManager; }
 	Localization::LocalizationManager& getLocalizationManager() { return localizationManager; }
+	PathResolver& getPathResolver() { return pathResolver; }
 
 	/**
 	 * @brief Called during `init()` after engine defaults are registered
@@ -187,6 +189,7 @@ protected:
 	bool running = false;
 
 	EngineConfig config;
+	PathResolver pathResolver;
 
 	std::unique_ptr<Net::ConnectionManager> connectionManager;
 	std::unique_ptr<Assets::AssetManager> assetManager;

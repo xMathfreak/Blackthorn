@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "Blackthorn/Core/Export.hpp"
+#include "Blackthorn/Core/PathResolver.hpp"
 #include "Blackthorn/Types/Numeric.hpp"
 
 namespace Blackthorn::Debug {
@@ -55,7 +56,7 @@ enum class LogTag : U8 {
  */
 struct BLACKTHORN_API LoggerConfig {
 	/// Directory that will hold the log file (created automatically if absent).
-	std::string directory = "logs";
+	std::filesystem::path directory = "logs";
 
 	/// Log filename including extension, e.g. "blackthorn.log".
 	std::string filename = "blackthorn.log";
@@ -115,9 +116,10 @@ public:
 	 *   Release build → `LogLevel::Info`.
 	 * Override afterwards with setLevel() if needed.
 	 *
+	 * @param pathResolver Engine path resolver.
 	 * @param config Logger configuration (directory, filename, SDL mirror flag).
 	 */
-	void init(const LoggerConfig& config = LoggerConfig{});
+	void init(const PathResolver& pathResolver, const LoggerConfig& config = LoggerConfig{});
 
 	/**
 	 * @brief Flushes, writes a session footer, and closes the log file.
@@ -213,7 +215,7 @@ private:
 	~Logger();
 
 	/// Open (or re-open) the log file, creating the directory if needed.
-	void openFile();
+	void openFile(const PathResolver& pathResolver);
 
 	/// Build a complete, formatted log entry string.
 	static std::string formatEntry(
