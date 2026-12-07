@@ -297,7 +297,7 @@ set(ENGINE_SHADER_RESOURCES
 
 foreach(SHADER IN LISTS ENGINE_SHADER_RESOURCES)
 	embed_resource(BlackthornEngine
-		"${CMAKE_SOURCE_DIR}/assets/shaders/${SHADER}"
+		"${CMAKE_SOURCE_DIR}/resources/engine/shaders/${SHADER}"
 	)
 endforeach()
 
