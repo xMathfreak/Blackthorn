@@ -2,6 +2,7 @@
 
 #include "Blackthorn/Audio/AudioCategory.hpp"
 #include "Blackthorn/Audio/AudioHandle.hpp"
+#include "Blackthorn/Audio/Backend/AudioBuffer.hpp"
 #include "Blackthorn/Audio/Backend/AudioSource.hpp"
 #include "Blackthorn/Audio/Playback/StreamingVoiceState.hpp"
 #include "Blackthorn/Audio/Resources/AudioClip.hpp"
@@ -260,6 +261,14 @@ public:
 		return audioSource;
 	}
 
+	[[nodiscard]] AudioBuffer& buffer() noexcept {
+		return residentBuffer;
+	}
+
+	[[nodiscard]] const AudioBuffer& buffer() const noexcept {
+		return residentBuffer;
+	}
+
 	[[nodiscard]] StreamingVoiceState* streamState() noexcept {
 		return streamingState.get();
 	}
@@ -316,6 +325,7 @@ private:
 	glm::vec3 sourcePosition{0};
 
 	AudioHandle audioHandle = AudioHandle::invalid();
+	AudioBuffer residentBuffer;
 	AudioSource audioSource;
 	U64 activationTick = 0;
 	U64 decodedFrames = 0;

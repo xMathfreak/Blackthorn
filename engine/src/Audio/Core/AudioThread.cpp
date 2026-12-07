@@ -603,9 +603,6 @@ void AudioThread::processResidentPlayback(
 	AudioClip& clip,
 	float seekSeconds
 ) {
-	AudioBuffer buffer;
-	buffer.create();
-
 	try {
 		if (!clip.hasPCM()) {
 			BT_WARN(
@@ -619,7 +616,14 @@ void AudioThread::processResidentPlayback(
 			}
 		}
 
+		AudioBuffer& buffer = voice.buffer();
+
+		if (!buffer.valid())
+			buffer.create();
+
 		buffer.setData(clip.data(), clip.metadata());
+		voice.attachBuffer(buffer);
+		voice.play();
 	} catch (const AudioException& e) {
 		BT_ERROR(
 			"AudioThread: failed to set buffer data: {}",
@@ -628,9 +632,6 @@ void AudioThread::processResidentPlayback(
 		voicePool->release(voice);
 		return;
 	}
-
-	voice.attachBuffer(buffer);
-	voice.play();
 
 	if (seekSeconds > 0.0f) {
 		alSourcef(
