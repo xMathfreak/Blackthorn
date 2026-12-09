@@ -30,9 +30,6 @@ class ParticleRenderer;
  * init(), ensuring particle effects do not persist across scene transitions and keeping
  * presentation only state out of ISimScene.
  *
- * @note Particles are to be explicitly stopped via stop() until @c ParticleEffect supports
- * finite duration or burst effects.
- *
  * @note Does not currently support draw call batching for same texture emitters.
  */
 class BLACKTHORN_API ParticleSystem {
@@ -45,7 +42,7 @@ public:
 	 * returned instance; this ParticleSystem does not check that.
 	 * @param position World space coordinates offset by EmitterConfig::offset.
 	 * @return Non-owning pointer to the spawned instance, valid until it is
-	 * passed to stop().
+	 * passed to stop() or its duration is elapsed.
 	 *
 	 * @note A ParticleEffectInstance will not automatically be removed if it
 	 * currently has zero live particles.
@@ -61,9 +58,6 @@ public:
 
 	/**
 	 * @brief Advances every active instance by one frame.
-	 *
-	 * @note Does not auto-remove finished instances because isFinished() can
-	 * also be true between spawns. Instances are removed exclusively via stop().
 	 *
 	 * @param dt Frame delta time, in seconds.
 	 */

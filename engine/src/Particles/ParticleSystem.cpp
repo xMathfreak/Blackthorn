@@ -19,6 +19,10 @@ void ParticleSystem::stop(ParticleEffectInstance* instance) {
 void ParticleSystem::update(float dt) {
 	for (auto& instance : instances)
 		instance->update(dt, rng);
+
+	std::erase_if(instances, [](const auto& instance) {
+		return instance->isFinished();
+	});
 }
 
 void ParticleSystem::render(const Graphics::Renderer& mainRenderer, ParticleRenderer& particleRenderer) {

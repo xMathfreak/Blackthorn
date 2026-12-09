@@ -51,6 +51,8 @@ struct BLACKTHORN_API RawParticleEffectData : Assets::IRawAssetData {
  *       "shape": { "type": "circle", "radius": 2 },// "point" | "line" | "box"/"rectangle" | "circle". Default: "point"
  *       "rate": 50.0,                              // particles/second. Default: 10
  *       "lifetime": [0.5, 1.5],                    // [min, max] seconds, or a single number. Default: [1, 10]
+ *       "duration": 3.0,                           // Finite duration for particle emission
+ *       "burst": 4.0,                              // Burst effect duration
  *       "speed": [2.0, 6.0],                       // [min, max] units/second, or a single number. Default: 1
  *       "size": [40, 80],                          // [min, max] pixels, or a single number. Default: 50
  *       "rotation": 0.0,                           // [min, max] radians. Default: [0, 2 * PI]
@@ -114,12 +116,16 @@ private:
 		config.shape = parseShape(j.value("shape", nlohmann::json::object()));
 		config.rate = j.value("rate", 10.0f);
 		config.lifetimeRange = parseRange(j, "lifetime", Math::FloatRange{1.0f, 10.0f});
+		config.burstCount = j.value("burst", 0);
 		config.speedRange = parseRange(j, "speed", Math::FloatRange{1.0f});
 		config.sizeRange = parseRange(j, "size", Math::FloatRange{50.0f});
 		config.rotation = parseRange(j, "rotation", Math::FloatRange{0.0f, 2 * std::numbers::pi_v<float>});
 		config.offset = readVec2(j, "offset", {0.0f, 0.0f});
 		config.maxParticles = j.value("maxParticles", 0u);
 		config.blend = parseBlend(j);
+
+		if (j.contains("duration"))
+			config.emissionDuration = j.at("duration");
 
 		if (j.contains("texture"))
 			config.texture = resolveTexture(j.at("texture").get<std::string>(), manager, baseID);

@@ -92,6 +92,14 @@ struct BLACKTHORN_API EmitterConfig {
 	/// effect's "flash" emitter.
 	glm::vec2 offset{0.0f};
 
+	/// How long this emitter produces particles.
+	/// nullopt means it emits indefinitely.
+	std::optional<float> emissionDuration = std::nullopt;
+
+	/// Number of particles emitted immediately when this emitter starts.
+	/// 0 disables the initial burst.
+	U32 burstCount = 0;
+
 	Graphics::BlendMode blend = Graphics::BlendMode::Alpha;
 
 	/// Texture drawn for particles spawned by this emitter.

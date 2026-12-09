@@ -114,7 +114,7 @@ U32 EmitterConfig::resolveCapacity() const {
 		return maxParticles;
 
 	const float steadyState = rate * lifetimeRange.maxVal;
-	return static_cast<U32>(std::ceil(std::max(steadyState, 0.0f)));
+	return static_cast<U32>(std::ceil(std::max(steadyState, 0.0f))) + burstCount;
 }
 
 } // namespace Blackthorn::Particles

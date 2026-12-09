@@ -33,13 +33,16 @@ ParticleEffectInstance::ParticleEffectInstance(const ParticleEffect& effectRef, 
 
 std::span<const Particle> ParticleEffectInstance::getParticles(U32 emitterIndex) const {
 	const EmitterRuntime& runtime = emitters[emitterIndex];
-	return std::span<const Particle>(particles.data() + runtime.begin, runtime.count);
+	return {particles.data() + runtime.begin, runtime.count};
 }
 
 bool ParticleEffectInstance::isFinished() const {
-	return std::ranges::all_of(emitters, [](const EmitterRuntime& e) {
-		return e.count == 0;
-	});
+	return std::ranges::all_of(
+		emitters,
+		[](const EmitterRuntime& emitter) {
+			return emitter.emissionComplete && emitter.count == 0;
+		}
+	);
 }
 
 void ParticleEffectInstance::update(float dt, Math::Random& rng) {
@@ -88,38 +91,36 @@ void ParticleEffectInstance::updateEmitter(const EmitterConfig& config, EmitterR
 
 		++i;
 	}
+	// Initial Burst
+	if (!runtime.burstEmitted) {
+		runtime.burstEmitted = true;
 
-	// Emit new particles up for this frame's dt, up to capacity
-	runtime.emissionAccumulator += config.rate * dt;
+		for (U32 i = 0; i < config.burstCount; ++i) {
+			if (!emitParticle(config, runtime, rng, boundsMin, boundsMax))
+				break;
+		}
+	}
 
-	while (runtime.emissionAccumulator >= 1.0f && runtime.count < runtime.capacity) {
-		runtime.emissionAccumulator -= 1.0f;
+	// Determine how much of this frame is inside the emission window.
+	float emissionDt = dt;
 
-		Particle& p = particles[runtime.begin + runtime.count];
+	if (config.emissionDuration.has_value()) {
+		const float remaining = std::max(0.0f, *config.emissionDuration - runtime.emissionElapsed);
+		emissionDt = std::min(dt, remaining);
+	}
 
-		const float speed = config.speedRange.sample(rng);
+	runtime.emissionElapsed += emissionDt;
 
-		auto sampled = config.sampleEmission(rng);
+	if (emissionDt > 0.0f) {
+		// Emit new particles up for this frame's dt, up to capacity
+		runtime.emissionAccumulator += config.rate * emissionDt;
 
-		p.position = worldPosition + sampled.position;
-		p.velocity = { std::cos(sampled.rotation) * speed, std::sin(sampled.rotation) * speed };
-		p.color = Math::Colors::White;
-		p.size = config.sizeRange.sample(rng);
-		p.rotation = sampled.rotation;
-		p.age = 0.0f;
-		p.lifetime = config.lifetimeRange.sample(rng);
-		p.sourceRect = SDL_FRect{.x=0.0f, .y=0.0f, .w=0.0f, .h=0.0f};
-		p.currentFrame = 0;
-		p.frameElapsed = 0.0f;
-		p.pingPongDir = 1;
+		while (runtime.emissionAccumulator >= 1.0f) {
+			if (!emitParticle(config, runtime, rng, boundsMin, boundsMax))
+				break;
 
-		if (config.clip && config.clip->isValid())
-			p.sourceRect = config.clip->frames[0].sourceRect;
-
-		boundsMin = glm::min(boundsMin, p.position);
-		boundsMax = glm::max(boundsMax, p.position);
-
-		++runtime.count;
+			runtime.emissionAccumulator -= 1.0f;
+		}
 	}
 
 	// Clamp to prevent burst of particles on when slots get freed.
@@ -132,6 +133,46 @@ void ParticleEffectInstance::updateEmitter(const EmitterConfig& config, EmitterR
 			.x=boundsMin.x, .y=boundsMin.y,
 			.w=boundsMax.x - boundsMin.x, .h=boundsMax.y - boundsMin.y
 		};
+
+	runtime.emissionComplete =
+		runtime.burstEmitted &&
+		(config.rate <= 0.0f ||
+		 (config.emissionDuration.has_value() &&
+		  runtime.emissionElapsed >= *config.emissionDuration));
+}
+
+void ParticleEffectInstance::spawnParticle(Particle& p, const EmitterConfig& config, Math::Random& rng) {
+	const float speed = config.speedRange.sample(rng);
+	auto sampled = config.sampleEmission(rng);
+
+	p.position = worldPosition + sampled.position;
+	p.velocity = { std::cos(sampled.rotation) * speed, std::sin(sampled.rotation) * speed };
+	p.color = Math::Colors::White;
+	p.size = config.sizeRange.sample(rng);
+	p.rotation = sampled.rotation;
+	p.age = 0.0f;
+	p.lifetime = config.lifetimeRange.sample(rng);
+	p.sourceRect = SDL_FRect{.x=0.0f, .y=0.0f, .w=0.0f, .h=0.0f};
+	p.currentFrame = 0;
+	p.frameElapsed = 0.0f;
+	p.pingPongDir = 1;
+
+	if (config.clip && config.clip->isValid())
+		p.sourceRect = config.clip->frames[0].sourceRect;
+}
+
+bool ParticleEffectInstance::emitParticle(const EmitterConfig& config, EmitterRuntime& runtime, Math::Random& rng, glm::vec2& boundsMin, glm::vec2& boundsMax) {
+	if (runtime.count >= runtime.capacity)
+		return false;
+
+	Particle& p = particles[runtime.begin + runtime.count];
+	spawnParticle(p, config, rng);
+
+	boundsMin = glm::min(boundsMin, p.position);
+	boundsMax = glm::max(boundsMax, p.position);
+
+	++runtime.count;
+	return true;
 }
 
 } // namespace Blackthorn::Particles

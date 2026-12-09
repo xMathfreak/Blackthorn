@@ -44,6 +44,10 @@ struct BLACKTHORN_API EmitterRuntime {
 	/// Clamped to avoid unbounded buildup while the emitter is at capacity.
 	float emissionAccumulator = 0.0f;
 
+	float emissionElapsed = 0.0f;
+	bool burstEmitted = false;
+	bool emissionComplete = false;
+
 	/// World-space AABB of this emitter's currently-live particles,
 	/// recomputed every update(). {0,0,0,0} when count == 0.
 	SDL_FRect bounds{.x=0.0f, .y=0.0f, .w=0.0f, .h=0.0f};
@@ -130,14 +134,7 @@ public:
 
 	/**
 	 * @brief Whether every emitter in this instance currently has no live
-	 * particles.
-	 *
-	 * @note ParticleEffect does not expose a looping/duration concept,
-	 * so every emitter here emits indefinitely. This only goes true once
-	 * the caller stops calling update() (e.g. after removing the emitters'
-	 * configs, or simply discarding this instance) and the last particles
-	 * age out. It is not, on its own, a "this effect played once and is
-	 * done" signal yet.
+	 * particles or the emitter has elapsed its duration.
 	 */
 	[[nodiscard]] bool isFinished() const;
 
@@ -155,6 +152,9 @@ private:
 	std::vector<EmitterRuntime> emitters;
 
 	void updateEmitter(const EmitterConfig& config, EmitterRuntime& runtime, float dt, Math::Random& rng);
+
+	void spawnParticle(Particle& p, const EmitterConfig& config, Math::Random& rng);
+	bool emitParticle(const EmitterConfig& config, EmitterRuntime& runtime, Math::Random& rng, glm::vec2& boundsMin, glm::vec2& boundsMax);
 };
 
 } // namespace Blackthorn::Particles
