@@ -22,14 +22,29 @@ inline std::string kSupplementaryHelp =
 	term::colorize("Asset ID derivation (generate-manifest):\n", term::Color::Yellow) +
 	"  IDs are derived from each file's path relative to the scanned root.\n"
 	"\n" +
+	term::colorize("File types (generate-manifest):\n", term::Color::Yellow) +
+	"  Each file's type comes from its extension: the built-in table first, then any\n"
+	"  --type-map files. Files with an unmapped extension are packed as\n"
+	"  blackthorn.raw unless --no-raw is given. .btp, .key and .pub files are never\n"
+	"  packed, whatever the options.\n"
+	"\n"
+	"  A --type-map file is JSON; both sections are optional:\n"
+	"    {\n"
+	"        \"extensions\": { \".vox\": \"com.example.voxel-world\" },\n"
+	"        \"types\":      { \"com.example.voxel-world\": { \"compress\": false } }\n"
+	"    }\n"
+	"  Mappings can add extensions but never override built-in ones. The\n"
+	"  'blackthorn.' namespace is reserved for engine types.\n"
+	"\n" +
 	term::colorize("Command examples:\n", term::Color::Yellow) +
 	"  btpacker generate-manifest --assets assets/ --output data/base.btp --manifest data/base.pack.json\n"
 	"  btpacker generate-manifest --assets assets/ --output data/base.btp --manifest data/base.pack.json --exclude video --exclude tmp\n"
-	"  btpacker pack         --manifest data/base.pack.json\n"
-	"  btpacker pack         --manifest data/base.pack.json --level 6\n"
-	"  btpacker verify        data/base.btp\n"
-	"  btpacker list          data/base.btp\n"
-	"  btpacker unpack        data/base.btp ./unpacked\n";
+	"  btpacker generate-manifest assets/ data/base.pack.json --type-map types.json --exclude-ext .psd --no-raw\n"
+	"  btpacker pack              --manifest data/base.pack.json\n"
+	"  btpacker pack              --manifest data/base.pack.json --level 6\n"
+	"  btpacker verify             data/base.btp\n"
+	"  btpacker list               data/base.btp\n"
+	"  btpacker unpack             data/base.btp ./unpacked\n";
 
 
 void printCommandHelp(const cli::Command& command, const cli::ParseResult& result) {
@@ -40,9 +55,9 @@ void printCommandHelp(const cli::Command& command, const cli::ParseResult& resul
 }
 
 int cmdPack(const cli::ParseResult& args) {
-	const std::string manifestPath = args.get<std::string>("manifest");
-	const std::string inputPath = args.positional("input");
-	const std::string outputPath = args.positional("output");
+	const auto& manifestPath = args.get<std::string>("manifest");
+	const std::string& inputPath = args.positional("input");
+	const std::string& outputPath = args.positional("output");
 
 	auto manifest = BTPacker::ManifestParser::parse(manifestPath);
 	if (!manifest)
@@ -78,6 +93,14 @@ int cmdGenManifest(const cli::ParseResult& args) {
 
 	if (args.specified("exclude"))
 		opts.excludeDirs = args.get_all<std::string>("exclude");
+
+	if (args.specified("exclude-ext"))
+		opts.excludeExtensions = args.get_all<std::string>("exclude-ext");
+
+	if (args.specified("type-map"))
+		opts.typeMapFiles = args.get_all<std::string>("type-map");
+
+	opts.collectRaw = !args.get<bool>("no-raw");
 
 	std::cout << "scanning " << opts.input << "...\n";
 
@@ -123,7 +146,7 @@ int cmdList(const cli::ParseResult& args) {
 
 int cmdUnpack(const cli::ParseResult& args) {
 	const std::string& btpPath = args.positional("file");
-	const std::string outDir = args.positional("output");
+	const std::string& outDir = args.positional("output");
 
 	if (!std::filesystem::exists(btpPath)) {
 		std::cerr << term::colorize("btpacker: error: ", term::Color::Red, stderr) << "file not found: '" << btpPath << "'\n";
@@ -177,6 +200,17 @@ int main(int argc, char** argv) {
 	genManifestCmd.option("no-symbols")
 		.flag()
 		.help("Write 'symbol_table: false' into the manifest.");
+	genManifestCmd.option("type-map", 't')
+		.value<std::string>()
+		.help("JSON file mapping extra file extensions to type IDs (see 'btpacker --help'). May be repeated.")
+		.repeatable();
+	genManifestCmd.option("exclude-ext")
+		.value<std::string>()
+		.help("Skip files with this extension, e.g. --exclude-ext .psd. May be repeated.")
+		.repeatable();
+	genManifestCmd.option("no-raw")
+		.flag()
+		.help("Skip files with unmapped extensions instead of packing them as blackthorn.raw.");
 	genManifestCmd.option("level", 'l')
 		.value<int>()
 		.help("Compression level written into the manifest.")

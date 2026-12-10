@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_executable(btpacker
 	src/main.cpp
+	src/AssetTypeInfo.hpp
 	src/Manifest.hpp
 	src/ManifestParser.hpp
 	src/ManifestParser.cpp
@@ -13,6 +14,8 @@ add_executable(btpacker
 	src/Packer.cpp
 	src/ManifestGenerator.hpp
 	src/ManifestGenerator.cpp
+	src/TypeMapping.hpp
+	src/TypeMapping.cpp
 )
 
 target_set_metadata(btpacker
