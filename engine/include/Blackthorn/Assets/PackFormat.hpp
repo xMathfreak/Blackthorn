@@ -12,7 +12,19 @@ namespace Blackthorn::Assets {
 
 /// Four-byte magic identifier: "BTP\0" (Blackthorn Pack).
 constexpr uint32_t BTP_MAGIC = 0x00505442u;
-constexpr uint32_t BTP_VERSION = 2u;
+
+/**
+ * @brief Current pack format version.
+ *
+ * @version 3
+ *
+ * @par Version History:
+ * - v3: Replaced the fixed PackAssetType enum with a per-pack type table of
+ * string identifiers (see BTPHeader::typeTableOff and PackTypeTable.hpp).
+ * - v2: Added pack metadata into BTPHeader.
+ * - v1: Initial pack format release.
+ */
+constexpr uint32_t BTP_VERSION = 3u;
 
 /**
  * @brief Compression codec tag stored per BTPEntry.
@@ -27,26 +39,7 @@ enum class PackCompression : uint8_t {
 };
 
 /**
- * @brief Broad asset category stored per BTPEntry.
- *
- * Used by the AssetResolver to select the correct IAssetLoader at runtime
- * without needing to inspect file extension strings.
- */
-enum class PackAssetType : uint8_t {
-	Unknown = 0,
-	Texture = 1,
-	Audio = 2,
-	Shader = 3,
-	Font = 4,
-	SpriteClip = 5,
-	ParticleEffect = 6,
-	Localization = 7,
-	Script = 8,
-	Raw = 255,
-};
-
-/**
- * @brief Fixed 72-byte file header. Always located at byte offset 0.
+ * @brief Fixed 88-byte file header. Always located at byte offset 0.
  *
  * Written last by the packer (after all blobs and the TOC are on disk) by
  * seeking back to offset 0. The reader seeks to tocOffset to load the TOC
@@ -65,7 +58,18 @@ enum class PackAssetType : uint8_t {
  * 48   symbolTableSize  uint64   Byte size of symbol table (0 = absent)
  * 56   metadataOff      uint64   Byte offset of pack metadata JSON (0 = absent)
  * 64   metadataSize     uint64   Byte size of pack metadata JSON (0 = absent)
+ * 72   typeTableOff     uint64   Byte offset of the type table (0 = absent)
+ * 80   typeTableSize    uint64   Byte size of the type table (0 = absent)
  * @endcode
+ *
+ * @par Type table
+ * A block of consecutive null-terminated UTF-8 strings written after the TOC.
+ * A string's position in the block (0, 1, 2, ...) is its type index, which
+ * BTPEntry::assetTypeIndex refers to. Type IDs are opaque to the format: the
+ * packer stores them unchanged and the engine maps them to loaders at runtime.
+ * The packer writes the table in sorted (bytewise) order so identical inputs
+ * produce identical packs. typeTableOff and typeTableSize are both 0 only when
+ * entryCount is 0. See PackTypeTable.hpp.
  */
 #pragma pack(push, 1)
 struct BTPHeader {
@@ -80,8 +84,10 @@ struct BTPHeader {
 	uint64_t symbolTableSize; ///< Byte size of the debug symbol table. 0 = not present.
 	uint64_t metadataOff; ///< Byte offset of the pack metadata JSON block. 0 = not present.
 	uint64_t metadataSize; ///< Byte size of the pack metadata JSON block. 0 = not present.
+	uint64_t typeTableOff; ///< Byte offset of the type table. 0 only when the pack has no entries.
+	uint64_t typeTableSize; ///< Byte size of the type table. 0 only when the pack has no entries.
 };
-static_assert(sizeof(BTPHeader) == 72, "BTPHeader must be exactly 72 bytes");
+static_assert(sizeof(BTPHeader) == 88, "BTPHeader must be exactly 88 bytes");
 
 /**
  * @brief One entry in the table of contents (TOC).
@@ -98,9 +104,9 @@ static_assert(sizeof(BTPHeader) == 72, "BTPHeader must be exactly 72 bytes");
  * 16   compressedSize   uint64   Byte size of the compressed blob on disk
  * 24   uncompressedSize uint64   Byte size after decompression (used to pre-allocate)
  * 32   xxhash           uint64   xxHash64 of the compressed blob (integrity check)
- * 40   assetType        uint8    PackAssetType enum value
- * 41   compression      uint8    PackCompression enum value
- * 42   padding          uint8[6]
+ * 40   assetTypeIndex   uint32   Index into the pack's type table
+ * 44   compression      uint8    PackCompression enum value
+ * 45   padding          uint8[3]
  * @endcode
  */
 struct BTPEntry {
@@ -109,9 +115,9 @@ struct BTPEntry {
 	uint64_t compressedSize; ///< Compressed byte size on disk.
 	uint64_t uncompressedSize; ///< Uncompressed byte size, pre-allocate buffers to this.
 	uint64_t xxhash; ///< xxHash64 of the compressed blob for integrity verification.
-	PackAssetType assetType; ///< Broad asset category.
+	uint32_t assetTypeIndex; ///< Index into the pack's type table (see BTPHeader::typeTableOff).
 	PackCompression compression; ///< Codec used to compress this entry.
-	uint8_t padding[6]; ///< Explicit padding to a 48-byte stride.
+	uint8_t padding[3]; ///< Explicit padding to a 48-byte stride.
 };
 static_assert(sizeof(BTPEntry) == 48, "BTPEntry must be exactly 48 bytes");
 #pragma pack(pop)
