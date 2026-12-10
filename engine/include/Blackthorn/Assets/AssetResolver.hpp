@@ -9,6 +9,7 @@
 #include "AssetNormalize.hpp"
 #include "AssetReference.hpp"
 #include "Blackthorn/Assets/AssetStream.hpp"
+#include "Blackthorn/Assets/ExtensionMap.hpp"
 #include "Blackthorn/Assets/PackMount.hpp"
 #include "Blackthorn/Core/Export.hpp"
 
@@ -19,11 +20,14 @@ namespace Blackthorn::Assets {
  *
  * The canonical ID is what loaders use as the base for resolving references
  * inside the asset's data. sourcePath is for diagnostics only.
+ *
+ * typeID is the asset's type, e.g. "blackthorn.texture". See AssetResolver::typeOf().
  */
 struct BLACKTHORN_API AssetBytes {
 	std::vector<U8> bytes;
 	std::string     id;
 	std::string     sourcePath;
+	std::string     typeID;
 };
 
 /**
@@ -50,9 +54,22 @@ struct BLACKTHORN_API AssetBytes {
  * Mounts are searched in reverse insertion order, so the last pack mounted
  * wins any ID conflict. Base game packs mount first, DLC and mods mount last.
  *
+ * @section types Asset types
+ * Every asset has a type ID such as "blackthorn.texture" or
+ * "com.example.voxel-world", reported by typeOf() and AssetBytes::typeID. The
+ * loader that handles an asset is chosen from it.
+ *
+ * - Pack mode: the type btpacker recorded in the pack's type table.
+ * - Loose mode: derived from the file extension using the extension map, which
+ *   starts with the engine's built-in mappings. Add more with
+ *   addExtensionMapping() or loadExtensionMappings(). An extension with no
+ *   mapping is "blackthorn.raw", exactly what btpacker does when it packs the
+ *   same file, so both modes agree on every asset's type.
+ *
  * @section thread_safety Thread safety
- * resolve(), has(), and resolveReference() are safe to call from any thread.
- * mount(), unmount(), and setLooseRoot() take an exclusive lock.
+ * resolve(), has(), typeOf(), and resolveReference() are safe to call from any
+ * thread. mount(), unmount(), setLooseRoot(), addExtensionMapping(), and
+ * loadExtensionMappings() take an exclusive lock.
  */
 class BLACKTHORN_API AssetResolver {
 public:
@@ -136,6 +153,54 @@ public:
 	 */
 	bool has(std::string_view id) const;
 
+	/**
+	 * @brief Returns the type ID of an asset. See the class documentation.
+	 *
+	 * Pack mode returns the type from the highest-priority mounted pack that
+	 * contains the asset, or std::nullopt if no pack does. Loose mode never
+	 * returns std::nullopt for a valid ID: it maps the extension, and falls back
+	 * to "blackthorn.raw". It does not check that the file exists.
+	 *
+	 * @param id A canonical ID, normalized before use.
+	 * @return The type ID, or std::nullopt if the ID is invalid or not found.
+	 */
+	std::optional<std::string> typeOf(std::string_view id) const;
+
+	/**
+	 * @brief Maps a file extension to a type ID for loose-mode type lookups.
+	 *
+	 * Adds to the extension map. A mapping that disagrees with an existing one,
+	 * built-in or not, is rejected and logged: mappings never override. An
+	 * identical mapping is accepted. The type ID must pass validateTypeID(), so
+	 * the "blackthorn." namespace is limited to built-in types.
+	 *
+	 * Thread-safe.
+	 *
+	 * @param extension Extension such as ".vox" (the dot is optional, case is ignored).
+	 * @param typeID    The type ID to map it to.
+	 * @param origin    Label for log messages.
+	 * @return true if the mapping is now in effect.
+	 */
+	bool addExtensionMapping(std::string_view extension, std::string_view typeID, std::string_view origin = "code");
+
+	/**
+	 * @brief Loads extension mappings from a JSON file, the same format btpacker's
+	 *        --type-map reads.
+	 *
+	 * @code{.json}
+	 * { "extensions": { ".vox": "com.example.voxel-world" } }
+	 * @endcode
+	 *
+	 * Other keys, such as btpacker's "types" packing policy, are ignored. "//"
+	 * comments are allowed. The file is applied all or nothing: if any mapping
+	 * is invalid or conflicts, the first problem is logged and nothing changes.
+	 *
+	 * Thread-safe.
+	 *
+	 * @return true if the file was read and every mapping applied.
+	 */
+	bool loadExtensionMappings(const std::filesystem::path& file);
+
 	/// Number of currently mounted packs.
 	size_t mountCount() const;
 
@@ -154,8 +219,14 @@ private:
 	/// Loose-mode root directory.
 	std::filesystem::path looseRootPath = std::filesystem::current_path();
 
-	/// Guards mounts and looseRootPath.
+	/// Extension to type ID table for loose mode. Starts with the built-in mappings.
+	ExtensionMap extensionMap;
+
+	/// Guards mounts, looseRootPath, and extensionMap.
 	mutable std::shared_mutex mutex;
+
+	/// Loose-mode type of a normalized ID: its mapped type, else "blackthorn.raw".
+	std::string looseTypeOf(const std::string& normalizedID) const;
 };
 
 } // namespace Blackthorn::Assets
