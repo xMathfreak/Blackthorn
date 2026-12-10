@@ -21,13 +21,22 @@ struct PackOptions {
  * redirect output trivially.
  *
  * @section pack_order Pack write order
- * 1. Reserve 72 bytes for the BTPHeader (written last at offset 0).
- * 2. For each asset: read source file, compress with zstd, xxHash the
- *    compressed blob, write the blob. Record a BTPEntry.
- * 3. Serialize the BTPEntry array into a flat byte buffer, compress it as a
+ * 1. Reserve 88 bytes for the BTPHeader (written last at offset 0).
+ * 2. For each asset: read source file, compress with zstd (unless its type's
+ *    policy says to store it raw), xxHash the stored blob, write the blob.
+ *    Record a BTPEntry whose assetTypeIndex is provisional.
+ * 3. Sort the type table and remap every entry's assetTypeIndex to its final
+ *    index, so the table (and the pack) does not depend on manifest order.
+ * 4. Serialize the BTPEntry array into a flat byte buffer, compress it as a
  *    single zstd block, write it. Record the TOC offset and size.
- * 4. (Optional) Write the uncompressed symbol table.
- * 5. Seek back to offset 0, write the finalised BTPHeader.
+ * 5. Write the uncompressed type table (null-terminated type IDs).
+ * 6. (Optional) Write the uncompressed symbol table.
+ * 7. (Optional) Write the pack metadata.
+ * 8. Seek back to offset 0, write the finalised BTPHeader.
+ *
+ * Before anything is written, the manifest is validated: every type ID must
+ * pass validateTypeID() (the "blackthorn." namespace is reserved for built-in
+ * types) and no asset may have a forbidden extension (.btp, .key, .pub).
  *
  * Each data blob is independently compressed so any entry can be randomly
  * accessed and decompressed without touching the rest of the file.
@@ -59,7 +68,7 @@ public:
 	/**
 	 * @brief Prints the table of contents of a .btp file.
 	 *
-	 * Prints the asset ID (hex), asset type, compression codec,
+	 * Prints the asset ID (hex), type ID, compression codec,
 	 * uncompressed / compressed sizes and if a symbol table is present,
 	 * the original string ID and source path for each entry.
 	 *

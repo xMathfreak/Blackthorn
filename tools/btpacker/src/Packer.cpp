@@ -1,6 +1,6 @@
 #include "Packer.hpp"
 #include "AssetNormalize.hpp"
-#include "StringHelper.hpp"
+#include "TypeMapping.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -11,6 +11,7 @@
 #include <iomanip>
 #include <iostream>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -22,8 +23,10 @@
 #define XXH_INLINE_ALL
 #include <xxhash.h>
 
+#include "Blackthorn/Assets/PackExclusions.hpp"
 #include "Blackthorn/Assets/PackFormat.hpp"
 #include "Blackthorn/Assets/PackMetadataJson.hpp"
+#include "Blackthorn/Assets/PackTypeTable.hpp"
 
 #include "FileIO.hpp"
 
@@ -125,60 +128,61 @@ bool decompressZstd(
 }
 
 /**
- * @brief Maps a type string from the manifest to the PackAssetType enum.
+ * @brief Validates a manifest's type IDs and asset paths before anything is written.
  *
- * Case-insensitive. Unknown strings map to PackAssetType::Raw with a warning.
+ * Reports every problem found, not just the first:
+ *  - every type ID, in "types" and on assets, passes validateTypeID(), which
+ *    reserves the "blackthorn." namespace for built-in types;
+ *  - "types" does not redefine a built-in type's packing policy;
+ *  - no asset has a forbidden extension (.btp, .key, .pub). A hand-written
+ *    manifest bypasses generate-manifest's own exclusions, so they are
+ *    enforced here as well.
+ *
+ * Also warns, once per type ID, about IDs that have no namespace.
+ *
+ * @return true if the manifest may be packed.
  */
-PackAssetType resolveAssetType(const std::string& typeStr) {
-	std::string lower = typeStr;
-	Blackthorn::String::toLowerInPlace(lower);
+bool validateManifest(const PackManifest& manifest) {
+	bool valid = true;
+	std::set<std::string> usedTypes;
 
-	if (lower == "texture")
-		return PackAssetType::Texture;
-	if (lower == "audio")
-		return PackAssetType::Audio;
-	if (lower == "shader")
-		return PackAssetType::Shader;
-	if (lower == "font")
-		return PackAssetType::Font;
-	if (lower == "spriteclip")
-		return PackAssetType::SpriteClip;
-	if (lower == "particleeffect")
-		return PackAssetType::ParticleEffect;
-	if (lower == "localization")
-		return PackAssetType::Localization;
-	if (lower == "script")
-		return PackAssetType::Script;
-	if (lower == "raw")
-		return PackAssetType::Raw;
+	for (const auto& declared : manifest.types) {
+		const std::string& id = declared.first;
 
-	std::cerr << "btpacker: warning: unknown asset type '" << typeStr << "', treating as Raw\n";
-	return PackAssetType::Raw;
-}
+		if (!reportInvalidTypeID(id, "manifest, 'types' section")) {
+			valid = false;
+			continue;
+		}
 
-const char* assetTypeName(PackAssetType t) {
-	switch (t) {
-		case PackAssetType::Texture:
-			return "Texture";
-		case PackAssetType::Audio:
-			return "Audio";
-		case PackAssetType::Shader:
-			return "Shader";
-		case PackAssetType::Font:
-			return "Font";
-		case PackAssetType::SpriteClip:
-			return "SpriteClip";
-		case PackAssetType::ParticleEffect:
-			return "ParticleEffect";
-		case PackAssetType::Localization:
-			return "Localization";
-		case PackAssetType::Script:
-			return "Script";
-		case PackAssetType::Raw:
-			return "Raw";
-		default:
-			return "Unknown";
+		if (isBuiltinTypeID(id)) {
+			std::cerr << "btpacker: error: manifest: '" << id
+					  << "' is a built-in type; its packing policy cannot be changed\n";
+			valid = false;
+			continue;
+		}
+
+		usedTypes.insert(id);
 	}
+
+	for (const ManifestAsset& asset : manifest.assets) {
+		const std::string assetPath = asset.sourcePath.generic_string();
+
+		if (reportInvalidTypeID(asset.typeStr, "manifest, asset '" + assetPath + "'"))
+			usedTypes.insert(asset.typeStr);
+		else
+			valid = false;
+
+		if (classifyExclusion(asset.sourcePath) == ExclusionKind::Forbidden) {
+			std::cerr << "btpacker: error: asset '" << assetPath
+					  << "' cannot be packed: .btp, .key and .pub files are never packed\n";
+			valid = false;
+		}
+	}
+
+	for (const std::string& id : usedTypes)
+		warnIfNotNamespaced(id);
+
+	return valid;
 }
 
 const char* compressionName(PackCompression c) {
@@ -256,6 +260,61 @@ bool readTOC(
 	const size_t count = rawTOC.size() / sizeof(BTPEntry);
 	entries.resize(count);
 	std::memcpy(entries.data(), rawTOC.data(), rawTOC.size());
+	return true;
+}
+
+/**
+ * @brief Reads and validates the type table, and checks every entry's type index against it.
+ *
+ * A pack with entries must have a type table. @p typeIDs receives the IDs in table order,
+ * so typeIDs[entry.assetTypeIndex] is safe to use after this returns true.
+ *
+ * @return true on success; emits errors to stderr on failure.
+ */
+bool readTypeTable(
+	std::FILE* f,
+	const BTPHeader& header,
+	const std::string& filePath,
+	const std::vector<BTPEntry>& entries,
+	std::vector<std::string>& typeIDs
+) {
+	typeIDs.clear();
+
+	if (header.typeTableOff == 0 || header.typeTableSize == 0) {
+		if (!entries.empty()) {
+			std::cerr << "btpacker: error: '" << filePath << "' has entries but no type table\n";
+			return false;
+		}
+
+		return true;
+	}
+
+	if (!Blackthorn::File::seekTo(f, header.typeTableOff)) {
+		std::cerr << "btpacker: error: seek to type table failed in '" << filePath << "'\n";
+		return false;
+	}
+
+	std::vector<uint8_t> block(static_cast<size_t>(header.typeTableSize));
+	if (!Blackthorn::File::readExact(f, block.data(), block.size())) {
+		std::cerr << "btpacker: error: cannot read type table from '" << filePath << "'\n";
+		return false;
+	}
+
+	std::string problem;
+	if (!parsePackTypeTable(block.data(), block.size(), typeIDs, problem)) {
+		std::cerr << "btpacker: error: '" << filePath << "': " << problem << "\n";
+		return false;
+	}
+
+	for (const BTPEntry& entry : entries) {
+		if (entry.assetTypeIndex >= typeIDs.size()) {
+			std::cerr << "btpacker: error: '" << filePath << "': entry 0x" << std::hex << entry.assetID
+					  << std::dec << " has type index " << entry.assetTypeIndex
+					  << " but the type table has " << typeIDs.size() << " entries\n";
+			return false;
+		}
+	}
+
 	return true;
 }
 
@@ -358,7 +417,7 @@ std::optional<PackMetadata> loadPackMetadata(
 		return std::nullopt;
 	}
 
-	const PackMetadata metadata = parsePackMetadata(json, [&metadataPath](const std::string& warning) {
+	PackMetadata metadata = parsePackMetadata(json, [&metadataPath](const std::string& warning) {
 		std::cerr << "btpacker: warning: '" << metadataPath.string() << "': " << warning << "\n";
 	});
 
@@ -419,6 +478,9 @@ std::optional<std::string> readMetadataBytes(std::FILE* f, const BTPHeader& head
 } // anonymous namespace
 
 bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::ostream& log) {
+	if (!validateManifest(manifest))
+		return false;
+
 	const std::optional<PackMetadata> packMetadata = manifest.metadataPath.empty()
 		? std::nullopt
 		: loadPackMetadata(opts.input / manifest.metadataPath, log);
@@ -456,6 +518,7 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 	toc.reserve(manifest.assets.size());
 
 	std::vector<uint8_t> symbolTableBytes;
+	PackTypeTableBuilder typeTable;
 
 	uint64_t totalSourceBytes = 0;
 	uint64_t totalCompressedBytes = 0;
@@ -492,10 +555,11 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 			return false;
 		}
 
-		// Audio is stored uncompressed so PackMount::open() can stream it by offset.
-		// OGG, MP3, and FLAC are already compressed, so zstd would save little here.
-		const PackAssetType assetType = resolveAssetType(asset.typeStr);
-		const bool storeRaw = assetType == PackAssetType::Audio;
+		// Types whose policy says compress = false are stored uncompressed so that
+		// PackMount::open() can stream them by offset. Audio is one: OGG, MP3, and
+		// FLAC are already compressed, so zstd would save little there.
+		const AssetTypeInfo typeInfo = manifest.typeInfo(asset.typeStr);
+		const bool storeRaw = !typeInfo.compress;
 
 		std::vector<uint8_t> compressed;
 		if (storeRaw) {
@@ -529,7 +593,7 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 		entry.compressedSize = static_cast<uint64_t>(compressed.size());
 		entry.uncompressedSize = static_cast<uint64_t>(raw.size());
 		entry.xxhash = blobHash;
-		entry.assetType = assetType;
+		entry.assetTypeIndex = typeTable.intern(asset.typeStr);
 		entry.compression = storeRaw ? PackCompression::None : PackCompression::Zstd;
 		toc.push_back(entry);
 
@@ -546,7 +610,7 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 				/ static_cast<float>(raw.size())) * 100.0f;
 
 		log << "  packed  " << *normalized
-			<< "  [" << assetTypeName(entry.assetType) << "]"
+			<< "  [" << asset.typeStr << "]"
 			<< "  " << raw.size() << " B  ->  " << compressed.size() << " B"
 			<< "  (" << std::fixed << std::setprecision(1) << ratio << "% smaller)\n";
 
@@ -554,7 +618,13 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 		totalCompressedBytes += compressed.size();
 	}
 
-	const uint64_t tocOffset = static_cast<uint64_t>(Blackthorn::File::fileTell(out));
+	// All assets are known, so the type table can be put into canonical (sorted)
+	// order. Entries hold provisional indices until they are remapped here.
+	const std::vector<uint32_t> typeRemap = typeTable.finalize();
+	for (BTPEntry& tocEntry : toc)
+		tocEntry.assetTypeIndex = typeRemap[tocEntry.assetTypeIndex];
+
+	const auto tocOffset = static_cast<uint64_t>(Blackthorn::File::fileTell(out));
 
 	const size_t tocRawSize = toc.size() * sizeof(BTPEntry);
 	std::vector<uint8_t> tocRaw(tocRawSize);
@@ -572,6 +642,23 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 		std::fclose(out);
 		std::filesystem::remove(opts.output);
 		return false;
+	}
+
+	uint64_t typeTableOff = 0;
+	uint64_t typeTableSize = 0;
+
+	if (!typeTable.empty()) {
+		const std::vector<uint8_t> typeTableBytes = typeTable.serialize();
+
+		typeTableOff = static_cast<uint64_t>(Blackthorn::File::fileTell(out));
+		typeTableSize = static_cast<uint64_t>(typeTableBytes.size());
+
+		if (!Blackthorn::File::writeExact(out, typeTableBytes.data(), typeTableBytes.size())) {
+			std::cerr << "btpacker: error: write failed for type table\n";
+			std::fclose(out);
+			std::filesystem::remove(opts.output);
+			return false;
+		}
 	}
 
 	uint64_t symbolTableOff = 0;
@@ -618,6 +705,8 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 	header.symbolTableSize = symbolTableSize;
 	header.metadataOff = metadataOff;
 	header.metadataSize = metadataSize;
+	header.typeTableOff = typeTableOff;
+	header.typeTableSize = typeTableSize;
 
 	if (!Blackthorn::File::seekTo(out, 0) || !Blackthorn::File::writeExact(out, &header, sizeof(BTPHeader))) {
 		std::cerr << "btpacker: error: failed to patch header\n";
@@ -637,6 +726,7 @@ bool Packer::pack(const PackManifest& manifest, const PackOptions& opts, std::os
 	log << "\n"
 		<< "  output:       " << outPathStr << "\n"
 		<< "  assets:       " << toc.size() << "\n"
+		<< "  types:        " << typeTable.size() << "\n"
 		<< "  source size:  " << totalSourceBytes << " B\n"
 		<< "  pack size:    " << fileSize << " B\n"
 		<< "  reduction:    " << std::fixed << std::setprecision(1)
@@ -669,6 +759,12 @@ bool Packer::verify(const std::filesystem::path& btpPath, std::ostream& log) {
 
 	std::unordered_map<uint64_t, std::string> sources;
 	readSymbolTable(f, header, sources);
+
+	std::vector<std::string> typeIDs;
+	if (!readTypeTable(f, header, pathStr, entries, typeIDs)) {
+		std::fclose(f);
+		return false;
+	}
 
 	log << "verifying '" << pathStr << "' (" << entries.size() << " entries)...\n";
 
@@ -768,6 +864,12 @@ bool Packer::list(const std::filesystem::path& btpPath, std::ostream& log) {
 	std::unordered_map<uint64_t, std::string> sources;
 	readSymbolTable(f, header, sources);
 
+	std::vector<std::string> typeIDs;
+	if (!readTypeTable(f, header, pathStr, entries, typeIDs)) {
+		std::fclose(f);
+		return false;
+	}
+
 	const std::optional<PackMetadata> packMetadata = readPackMetadata(f, header);
 	const std::optional<std::string> metadataBytes = readMetadataBytes(f, header);
 
@@ -778,6 +880,7 @@ bool Packer::list(const std::filesystem::path& btpPath, std::ostream& log) {
 	log << "pack: " << pathStr << "\n"
 		<< "  version:      " << header.version << "\n"
 		<< "  entries:      " << header.entryCount << "\n"
+		<< "  types:        " << typeIDs.size() << "\n"
 		<< "  file size:    " << fileSize << " B\n"
 		<< "  symbol table: " << (header.symbolTableOff != 0 ? "yes" : "no") << "\n"
 		<< "\n";
@@ -837,14 +940,18 @@ bool Packer::list(const std::filesystem::path& btpPath, std::ostream& log) {
 
 	log << "\n";
 
+	size_t typeWidth = 8;
+	for (const std::string& typeID : typeIDs)
+		typeWidth = std::max(typeWidth, typeID.size() + 2);
+
 	log << std::left
 		<< std::setw(20) << "asset ID (hex)"
-		<< std::setw(16) << "type"
+		<< std::setw(static_cast<int>(typeWidth)) << "type"
 		<< std::setw(8)  << "codec"
 		<< std::setw(14) << "raw (B)"
 		<< std::setw(14) << "packed (B)"
 		<< "string ID / source path\n";
-	log << std::string(90, '-') << "\n";
+	log << std::string(79 + typeWidth, '-') << "\n";
 
 	for (const BTPEntry& entry : entries) {
 		std::ostringstream idHex;
@@ -852,7 +959,7 @@ bool Packer::list(const std::filesystem::path& btpPath, std::ostream& log) {
 
 		log << std::left << std::setfill(' ')
 			<< std::setw(20) << idHex.str()
-			<< std::setw(16) << assetTypeName(entry.assetType)
+			<< std::setw(static_cast<int>(typeWidth)) << typeIDs[entry.assetTypeIndex]
 			<< std::setw(8)  << compressionName(entry.compression)
 			<< std::setw(14) << entry.uncompressedSize
 			<< std::setw(14) << entry.compressedSize;
