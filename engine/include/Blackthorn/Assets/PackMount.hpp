@@ -22,7 +22,7 @@ namespace Blackthorn::Assets {
  */
 struct BLACKTHORN_API PackedAssetData {
 	std::vector<U8> bytes; ///< Decompressed asset bytes, ready to pass to a loader.
-	PackAssetType assetType = PackAssetType::Unknown; ///< Broad category, used to dispatch to the right loader.
+	std::string typeID; ///< The entry's type ID from the pack's type table, e.g. "blackthorn.texture". Used to dispatch to the right loader.
 	std::string sourcePath; ///< Original source path. Empty in release builds.
 
 	PackedAssetData() = default;
@@ -41,7 +41,11 @@ struct BLACKTHORN_API PackedAssetData {
  */
 struct BLACKTHORN_API PackedAssetInfo {
 	U64 id = 0;                       ///< xxHash64 of the canonical asset ID.
-	PackAssetType type = PackAssetType::Unknown;
+	U32 typeIndex = 0;                ///< Index of the entry's type in the pack's type table.
+
+	/// The entry's type ID, e.g. "blackthorn.texture". Points into the mount's type
+	/// table, so it is only valid while the pack stays mounted. Copy it to keep it.
+	std::string_view typeID;
 
 	U64 dataOffset = 0;               ///< Byte offset of the stored payload from the start of the pack.
 	U64 compressedSize = 0;           ///< Stored (on-disk) payload size.
@@ -95,7 +99,8 @@ public:
 	 *                 when the resolver searches the stack. Callers normally
 	 *                 pass the mount index so last-mounted has the highest value.
 	 * @return true on success; false if the file cannot be opened, the magic
-	 *         or version is wrong, or the TOC decompression fails.
+	 *         or version is wrong, the TOC decompression fails, or the type
+	 *         table is missing or malformed.
 	 */
 	bool mount(const std::filesystem::path& path, U32 priority);
 
@@ -171,6 +176,15 @@ public:
 	 */
 	const PackMetadata& getMetadata() const { return metadata; }
 
+	/**
+	 * @brief The pack's type table: the type IDs its entries refer to, in table order.
+	 *
+	 * Includes IDs this build may have no loader for, such as custom types from
+	 * a mod or engine types from a newer version. Empty if mount() hasn't
+	 * succeeded yet or the pack has no entries.
+	 */
+	const std::vector<std::string>& typeIDs() const { return typeTable; }
+
 private:
 	// AssetResolver re-assigns priorities after an unmount to keep the
 	// last-mounted-wins invariant intact. Granting friend access avoids
@@ -185,6 +199,21 @@ private:
 	 * @return true on success.
 	 */
 	bool loadTOC(std::FILE* file, const BTPHeader& header);
+
+	/**
+	 * @brief Reads and validates the type table, and checks every TOC entry against it.
+	 *
+	 * Must run after loadTOC(). Rejects a table that is missing while the pack has
+	 * entries, is malformed (see parsePackTypeTable()), is implausibly large for the
+	 * entry count, or is referenced out of range by an entry. The reserved
+	 * "blackthorn." namespace is deliberately not checked: a pack made by a newer
+	 * engine may hold types this build doesn't know, and should still mount.
+	 *
+	 * @param file   Open FILE* positioned anywhere (will seek internally).
+	 * @param header Validated BTPHeader read from offset 0.
+	 * @return true on success.
+	 */
+	bool loadTypeTable(std::FILE* file, const BTPHeader& header);
 
 	/**
 	 * @brief Reads and parses the pack metadata block if present.
@@ -229,6 +258,10 @@ private:
 
 	/// TOC indexed by assetID (xxHash64) for O(1) lookup.
 	std::unordered_map<U64, BTPEntry> contentMap;
+
+	/// The pack's type table. typeTable[entry.assetTypeIndex] is that entry's type ID.
+	/// Validated at mount time, so every entry's index is in range.
+	std::vector<std::string> typeTable;
 
 	/// This pack's metadata (name, author, version, etc.), if it has any.
 	PackMetadata metadata;

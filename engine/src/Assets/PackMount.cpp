@@ -11,6 +11,7 @@
 #include <xxhash.h>
 
 #include "Blackthorn/Assets/PackMetadataJson.hpp"
+#include "Blackthorn/Assets/PackTypeTable.hpp"
 #include "Blackthorn/Debug/Logger.hpp"
 #include "FileIO.hpp"
 
@@ -21,6 +22,7 @@ bool PackMount::mount(const std::filesystem::path& path, U32 priority) {
 	packPriority = priority;
 	mounted = false;
 	contentMap.clear();
+	typeTable.clear();
 
 #ifdef BLACKTHORN_DEBUG
 	sources.clear();
@@ -61,6 +63,11 @@ bool PackMount::mount(const std::filesystem::path& path, U32 priority) {
 		BT_WARN("PackMount: '{}': pack is empty (entryCount == 0)", path.string());
 
 	if (!loadTOC(file, header)) {
+		std::fclose(file);
+		return false;
+	}
+
+	if (!loadTypeTable(file, header)) {
 		std::fclose(file);
 		return false;
 	}
@@ -155,6 +162,72 @@ bool PackMount::loadTOC(std::FILE* file, const BTPHeader& header) {
 	return true;
 }
 
+bool PackMount::loadTypeTable(std::FILE* file, const BTPHeader& header) {
+	typeTable.clear();
+
+	if (header.typeTableOff == 0 || header.typeTableSize == 0) {
+		if (!contentMap.empty()) {
+			BT_ERROR(
+				"PackMount: '{}': pack has {} entries but no type table",
+				packPath.string(), contentMap.size()
+			);
+			return false;
+		}
+
+		return true;
+	}
+
+	// Packs can come from mods, so never trust the size field enough to allocate
+	// it blindly: no valid table is larger than one maximum-length ID per entry.
+	const U64 maxPlausibleSize = static_cast<U64>(contentMap.size()) * (MAX_TYPE_ID_LENGTH + 1);
+	if (header.typeTableSize > maxPlausibleSize) {
+		BT_ERROR(
+			"PackMount: '{}': type table size {} is implausible for {} entries",
+			packPath.string(), header.typeTableSize, contentMap.size()
+		);
+		return false;
+	}
+
+	if (!File::seekTo(file, header.typeTableOff)) {
+		BT_ERROR(
+			"PackMount: '{}': seek to type table offset {} failed",
+			packPath.string(), header.typeTableOff
+		);
+		return false;
+	}
+
+	std::vector<U8> block(static_cast<size_t>(header.typeTableSize));
+	if (!File::readExact(file, block.data(), block.size())) {
+		BT_ERROR(
+			"PackMount: '{}': could not read {} type table bytes",
+			packPath.string(), header.typeTableSize
+		);
+		return false;
+	}
+
+	std::string problem;
+	if (!parsePackTypeTable(block.data(), block.size(), typeTable, problem)) {
+		BT_ERROR("PackMount: '{}': {}", packPath.string(), problem);
+		typeTable.clear();
+		return false;
+	}
+
+	for (const auto& [assetID, entry] : contentMap) {
+		if (entry.assetTypeIndex >= typeTable.size()) {
+			BT_ERROR(
+				"PackMount: '{}': asset 0x{:016X} has type index {} but the type table has {} entries",
+				packPath.string(), assetID, entry.assetTypeIndex, typeTable.size()
+			);
+			typeTable.clear();
+			return false;
+		}
+	}
+
+	BT_DEBUG("PackMount: '{}': loaded {} type(s)", packPath.string(), typeTable.size());
+
+	return true;
+}
+
 #ifdef BLACKTHORN_DEBUG
 void PackMount::loadSymbolTable(std::FILE* file, const BTPHeader& header) {
 	if (!File::seekTo(file, header.symbolTableOff)) {
@@ -214,7 +287,8 @@ std::optional<PackedAssetInfo> PackMount::find(U64 assetID) const {
 
 	PackedAssetInfo info;
 	info.id = entry.assetID;
-	info.type = entry.assetType;
+	info.typeIndex = entry.assetTypeIndex;
+	info.typeID = typeTable[entry.assetTypeIndex];
 	info.dataOffset = entry.dataOffset;
 	info.compressedSize = entry.compressedSize;
 	info.uncompressedSize = entry.uncompressedSize;
@@ -289,7 +363,7 @@ std::optional<PackedAssetData> PackMount::read(U64 assetID) const {
 	}
 
 	PackedAssetData result;
-	result.assetType = entry.assetType;
+	result.typeID = typeTable[entry.assetTypeIndex];
 	result.bytes.resize(static_cast<size_t>(entry.uncompressedSize));
 
 	if (entry.compression == PackCompression::Zstd) {
