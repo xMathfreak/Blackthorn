@@ -98,7 +98,7 @@ public:
 	const T* operator->() const { return &*value_; }
 
 	/// @brief Precondition: !*this. Behavior is undefined if this holds a value.
-	const ParseError& error() const { return error_; }
+	[[nodiscard]] const ParseError& error() const { return error_; }
 
 private:
 	std::optional<T> value_;
@@ -445,7 +445,7 @@ public:
 
 	Command(const Command&) = delete;
 	Command& operator=(const Command&) = delete;
-	Command(Command&&) = default;
+	Command(Command&&)  noexcept = default;
 	Command& operator=(Command&&) = default;
 
 	/// @brief Registers an option. `shortName` is optional (e.g. 'v' for -v).
@@ -479,25 +479,25 @@ public:
 
 	/// @brief Full help text for this command: usage, options, positionals,
 	/// and (if any) subcommands.
-	std::string help() const;
+	[[nodiscard]] std::string help() const;
 
 	/// @brief Just the "Usage: name [OPTIONS] ..." line, no trailing sections.
 	/// Useful for short error messages that shouldn't dump the full listing.
-	std::string usage() const;
+	[[nodiscard]] std::string usage() const;
 
 	/// @brief Detailed help text for exactly one option, positional, or
 	/// subcommand by name. A subcommand match returns that subcommand's own
 	/// full help() text. Returns a "no such option" message rather than
 	/// throwing if not found.
-	std::string help(std::string_view name) const;
+	[[nodiscard]] std::string help(std::string_view name) const;
 
 private:
-	Result<ParseResult> parseArgs(std::span<const std::string_view> args) const;
+	[[nodiscard]] Result<ParseResult> parseArgs(std::span<const std::string_view> args) const;
 
 	OptionSpec* findOption(std::string_view name);
-	const OptionSpec* findOption(std::string_view name) const;
-	const OptionSpec* findShortOption(char shortName) const;
-	Command* findSubcommand(std::string_view name) const;
+	[[nodiscard]] const OptionSpec* findOption(std::string_view name) const;
+	[[nodiscard]] const OptionSpec* findShortOption(char shortName) const;
+	[[nodiscard]] Command* findSubcommand(std::string_view name) const;
 
 	std::string name_;
 	std::string description_;
@@ -533,8 +533,8 @@ TypedOptionBuilder<T> OptionBuilder::value() {
 	} else {
 		spec_->parseValue = [](std::string_view) -> Result<std::any> {
 			return ParseError{
-				ParseError::Code::InvalidValue,
-				"this option has no default parser for its type; register one via "
+				.code=ParseError::Code::InvalidValue,
+				.message="this option has no default parser for its type; register one via "
 				"a Parser<T> specialization, or use choices() with an explicit "
 				"std::pair<std::string, T> mapping"
 			};
@@ -576,8 +576,8 @@ TypedOptionBuilder<T>& TypedOptionBuilder<T>::choices(std::vector<std::string> a
 			}
 
 			return ParseError{
-				ParseError::Code::InvalidValue,
-				"invalid value '" + rawStr + "'; expected one of: " + list
+				.code=ParseError::Code::InvalidValue,
+				.message="invalid value '" + rawStr + "'; expected one of: " + list
 			};
 		}
 
@@ -611,8 +611,8 @@ TypedOptionBuilder<T>& TypedOptionBuilder<T>::choices(std::vector<std::pair<std:
 			list += mapping[i].first;
 		}
 		return ParseError{
-			ParseError::Code::InvalidValue,
-			"invalid value '" + rawStr + "'; expected one of: " + list
+			.code=ParseError::Code::InvalidValue,
+			.message="invalid value '" + rawStr + "'; expected one of: " + list
 		};
 	};
 

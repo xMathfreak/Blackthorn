@@ -699,8 +699,8 @@ private:
 			std::string token = tokens[t];
 
 			// An operator separated from its version by whitespace: ">= 1.2.3".
-			const bool onlyOperators = std::all_of(
-				token.begin(), token.end(),
+			const bool onlyOperators = std::ranges::all_of(
+				token,
 				[](char c) { return isOperatorChar(c); }
 			);
 
