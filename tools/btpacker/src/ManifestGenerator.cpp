@@ -7,6 +7,7 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -15,10 +16,18 @@
 #include "AssetNormalize.hpp"
 #include "AssetReference.hpp"
 #include "StringHelper.hpp"
+#include "TypeMapping.hpp"
+
+#include "Blackthorn/Assets/BuiltinAssetTypes.hpp"
+#include "Blackthorn/Assets/ExtensionMap.hpp"
+#include "Blackthorn/Assets/PackExclusions.hpp"
 
 namespace BTPacker {
 
 namespace {
+
+using Blackthorn::Assets::ExclusionKind;
+using Blackthorn::Assets::ExtensionMap;
 
 void error(std::string_view message) {
 	std::cerr << "btpacker: error: " << message << '\n';
@@ -30,63 +39,6 @@ void warn(std::string_view message) {
 
 } // namespace
 
-std::string ManifestGenerator::classifyExtension(const std::string& ext) {
-	static const std::set<std::string> textures = {
-		".png", ".jpg", ".jpeg", ".bmp", ".tga", ".hdr", ".webp"
-	};
-	static const std::set<std::string> audio = {
-		".ogg", ".wav", ".mp3", ".flac", ".opus"
-	};
-	static const std::set<std::string> shaders = {
-		".vert", ".frag", ".geom", ".comp", ".tesc", ".tese",
-		".glsl", ".hlsl", ".wgsl", ".spv"
-	};
-	static const std::set<std::string> fonts = {
-		".ttf", ".otf", ".woff", ".woff2", ".btf"
-	};
-	static const std::set<std::string> spriteClips = {
-		".btclip"
-	};
-	static const std::set<std::string> effects = {
-		".btfx"
-	};
-	static const std::set<std::string> locale = {
-		".btloc"
-	};
-	static const std::set<std::string> script = {
-		".lua", ".luac"
-	};
-
-	if (ext == ".metadata")
-		return "Metadata";
-
-	if (textures.contains(ext))
-		return "Texture";
-
-	if (audio.contains(ext))
-		return "Audio";
-
-	if (shaders.contains(ext))
-		return "Shader";
-
-	if (fonts.contains(ext))
-		return "Font";
-
-	if (spriteClips.contains(ext))
-		return "SpriteClip";
-
-	if (effects.contains(ext))
-		return "ParticleEffect";
-
-	if (locale.contains(ext))
-		return "Localization";
-
-	if (script.contains(ext))
-		return "Script";
-
-	return "Raw";
-}
-
 bool ManifestGenerator::generate(const Options& opts, std::ostream& log) {
 	std::error_code ec;
 
@@ -96,6 +48,26 @@ bool ManifestGenerator::generate(const Options& opts, std::ostream& log) {
 		return false;
 	}
 
+	TypeMapping typeMapping;
+
+	for (const std::string& mappingFile : opts.typeMapFiles) {
+		if (!typeMapping.loadFile(mappingFile))
+			return false;
+	}
+
+	std::set<std::string> excludedExtensions;
+
+	for (const std::string& text : opts.excludeExtensions) {
+		const std::optional<std::string> normalized = ExtensionMap::normalizeExtension(text);
+
+		if (!normalized) {
+			error("invalid --exclude-ext value '" + text + "': expected a single extension such as '.psd'");
+			return false;
+		}
+
+		excludedExtensions.insert(*normalized);
+	}
+
 	const std::set<std::string> excludeSet(
 		opts.excludeDirs.begin(),
 		opts.excludeDirs.end()
@@ -103,6 +75,8 @@ bool ManifestGenerator::generate(const Options& opts, std::ostream& log) {
 
 	std::map<std::string, ManifestAsset> collected;
 	std::vector<std::string> metadataPaths;
+	size_t rawCount = 0;
+	size_t unmappedSkipCount = 0;
 
 	for (const auto& entry : std::filesystem::recursive_directory_iterator(
 		assetsDirectory,
@@ -131,14 +105,43 @@ bool ManifestGenerator::generate(const Options& opts, std::ostream& log) {
 		if (excluded)
 			continue;
 
+		// Built-in exclusions come first and cannot be overridden by any option.
+		switch (Blackthorn::Assets::classifyExclusion(path)) {
+			case ExclusionKind::Forbidden:
+				warn("skipped '" + path.string() + "' (.btp, .key and .pub files are never packed)");
+				continue;
+
+			case ExclusionKind::Housekeeping:
+				continue;
+
+			case ExclusionKind::None:
+				break;
+		}
+
 		std::string ext = path.extension().string();
 		Blackthorn::String::toLowerInPlace(ext);
 
-		const std::string type = classifyExtension(ext);
-		if (type == "Raw") {
-			log << "  skip  '" << path.filename().string()
-				<< "'  (unrecognised extension '" << ext << "')\n";
+		if (excludedExtensions.contains(ext))
 			continue;
+
+		// ".metadata" is a pack-level file, never an asset, so it has no type.
+		const bool isMetadata = (ext == ".metadata");
+
+		std::string typeID;
+		bool isRaw = false;
+
+		if (!isMetadata) {
+			if (const ExtensionMap::Mapping* mapped = typeMapping.extensions().find(ext)) {
+				typeID = mapped->typeID;
+			} else if (opts.collectRaw) {
+				typeID = std::string(Blackthorn::Assets::TypeID::Raw);
+				isRaw = true;
+			} else {
+				log << "  skip  '" << path.filename().string()
+					<< "'  (unmapped extension '" << ext << "', --no-raw)\n";
+				++unmappedSkipCount;
+				continue;
+			}
 		}
 
 		const auto relativePath = std::filesystem::relative(path, assetsDirectory, ec);
@@ -154,9 +157,9 @@ bool ManifestGenerator::generate(const Options& opts, std::ostream& log) {
 			continue;
 		}
 
-		const std::string key = *normalizedKey;
+		const std::string& key = *normalizedKey;
 
-		if (ext == ".metadata") {
+		if (isMetadata) {
 			metadataPaths.push_back(key);
 			continue;
 		}
@@ -168,23 +171,45 @@ bool ManifestGenerator::generate(const Options& opts, std::ostream& log) {
 
 		ManifestAsset asset;
 		asset.sourcePath = key;
-		asset.typeStr = type;
+		asset.typeStr = typeID;
 
 		collected.emplace(key, std::move(asset));
+
+		if (isRaw)
+			++rawCount;
+
 		log << "  found "
-			<< std::left << std::setw(17) << ('[' + type + ']')
+			<< std::left << std::setw(30) << ('[' + typeID + ']')
 			<< key << "\n";
 	}
 
 	if (collected.empty())
-		warn("no recognized assets found");
+		warn("no assets found");
+
+	if (rawCount > 0) {
+		log << "\n  note: " << rawCount << " file(s) packed as '" << Blackthorn::Assets::TypeID::Raw
+			<< "' (use --no-raw to skip them, or --exclude-ext to drop specific extensions)\n";
+	}
+
+	if (unmappedSkipCount > 0) {
+		log << "\n  note: " << unmappedSkipCount
+			<< " file(s) with unmapped extensions skipped (--no-raw)\n";
+	}
+
+	// Only custom types are written to the manifest's "types" section. Built-in
+	// policies are fixed inside the packer.
+	std::map<std::string, AssetTypeInfo> customTypes;
+	for (const auto& [path, asset] : collected) {
+		if (!Blackthorn::Assets::isBuiltinTypeID(asset.typeStr) && !customTypes.contains(asset.typeStr))
+			customTypes.emplace(asset.typeStr, typeMapping.infoFor(asset.typeStr));
+	}
 
 	std::vector<ManifestAsset> assets;
 	assets.reserve(collected.size());
 	for (auto& [k, v] : collected)
 		assets.push_back(std::move(v));
 
-	std::sort(metadataPaths.begin(), metadataPaths.end());
+	std::ranges::sort(metadataPaths);
 	std::string metadataPath;
 	if (!metadataPaths.empty())
 		metadataPath = metadataPaths.front();
@@ -192,12 +217,13 @@ bool ManifestGenerator::generate(const Options& opts, std::ostream& log) {
 	if (metadataPaths.size() > 1)
 		warn("found multiple .metadata files, using '" + metadataPath + '\'');
 
-	return writeManifest(opts, assets, log, metadataPath);
+	return writeManifest(opts, assets, customTypes, log, metadataPath);
 }
 
 bool ManifestGenerator::writeManifest(
 	const Options& opts,
 	const std::vector<ManifestAsset>& assets,
+	const std::map<std::string, AssetTypeInfo>& types,
 	std::ostream& log,
 	const std::string& metadataPath
 ) {
@@ -232,24 +258,7 @@ bool ManifestGenerator::writeManifest(
 		return false;
 	}
 
-	const auto manifestDirectory = std::filesystem::absolute(
-		outputDirectory.empty() ? std::filesystem::path(".") : outputDirectory,
-		ec
-	).lexically_normal();
-
-
-	const std::vector<std::string> typeOrder = {
-		"Texture",
-		"Shader",
-		"Audio",
-		"Font",
-		"SpriteClip",
-		"ParticleEffect",
-		"Localization",
-		"Script",
-		"Raw"
-	};
-
+	// Grouped by type ID (sorted), then by path within each type.
 	std::map<std::string, std::vector<const ManifestAsset*>> byType;
 	for (const auto& asset : assets)
 		byType[asset.typeStr].push_back(&asset);
@@ -262,14 +271,19 @@ bool ManifestGenerator::writeManifest(
 	if (!metadataPath.empty())
 		json["metadata"] = metadataPath;
 
+	if (!types.empty()) {
+		nlohmann::ordered_json typesJson = nlohmann::ordered_json::object();
+
+		for (const auto& [id, info] : types)
+			typesJson[id] = { {"compress", info.compress} };
+
+		json["types"] = std::move(typesJson);
+	}
+
 	json["assets"] = nlohmann::json::array();
 
-	for (const auto& type : typeOrder) {
-		const auto it = byType.find(type);
-		if (it == byType.end() || it->second.empty())
-			continue;
-
-		for (const ManifestAsset* asset : it->second) {
+	for (const auto& [type, group] : byType) {
+		for (const ManifestAsset* asset : group) {
 			json["assets"].push_back({
 				{"path", asset->sourcePath.generic_string()},
 				{"type", asset->typeStr}

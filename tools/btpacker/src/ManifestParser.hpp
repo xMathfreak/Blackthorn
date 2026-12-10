@@ -13,8 +13,9 @@ namespace BTPacker {
  *
  * The parser is a minimal hand-rolled JSON reader that handles exactly the
  * subset of JSON used by pack manifests: a top-level object, string/integer/
- * boolean scalar values, and a single array of objects. It does not attempt
- * to be a general-purpose JSON library.
+ * boolean scalar values, a "types" object of small policy objects, and a
+ * single array of objects. It does not attempt to be a general-purpose JSON
+ * library.
  *
  * Error handling: all errors are printed to stderr and the function returns
  * std::nullopt. The caller (main.cpp) treats nullopt as a fatal parse error
@@ -34,7 +35,7 @@ public:
 	static std::optional<PackManifest> parse(const std::filesystem::path& path);
 
 private:
-	explicit ManifestParser(std::string src, std::filesystem::path dir)
+	explicit ManifestParser(std::string src, const std::filesystem::path& dir)
 		: source(std::move(src))
 	{}
 
@@ -45,7 +46,7 @@ private:
 	void skipWS();
 
 	/// Consumes the next character. Returns '\0' at end of input.
-	char peek() const;
+	[[nodiscard]] char peek() const;
 
 	/// Advances past the current character and returns it.
 	char consume();
@@ -70,6 +71,12 @@ private:
 
 	/// Parses one asset object inside the array.
 	bool parseAssetObject(ManifestAsset& out);
+
+	/// Parses the "types" object: type ID -> { "compress": bool }.
+	bool parseTypesObject();
+
+	/// Parses one type's policy object, e.g. { "compress": false }.
+	bool parseTypeInfoObject(AssetTypeInfo& out);
 
 	std::string source;
 	size_t position = 0;

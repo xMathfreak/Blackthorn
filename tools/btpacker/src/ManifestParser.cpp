@@ -228,6 +228,10 @@ bool ManifestParser::parseTopLevel() {
 				return false;
 			manifest.writeSymbolTable = val;
 
+		} else if (key == "types") {
+			if (!parseTypesObject())
+				return false;
+
 		} else if (key == "assets") {
 			if (!parseAssetsArray())
 				return false;
@@ -361,6 +365,84 @@ bool ManifestParser::parseAssetObject(ManifestAsset& out) {
 	}
 
 	return true;
+}
+
+bool ManifestParser::parseTypesObject() {
+	if (!expect('{'))
+		return false;
+
+	skipWS();
+
+	while (peek() != '}' && peek() != '\0') {
+		std::string id;
+		if (!parseString(id))
+			return false;
+
+		if (!expect(':'))
+			return false;
+
+		AssetTypeInfo info;
+		info.id = id;
+
+		if (!parseTypeInfoObject(info))
+			return false;
+
+		if (!manifest.types.emplace(id, std::move(info)).second) {
+			error("duplicate type '" + id + "' in 'types'");
+			return false;
+		}
+
+		skipWS();
+		if (peek() == ',') {
+			consume();
+			skipWS();
+		}
+	}
+
+	return expect('}');
+}
+
+bool ManifestParser::parseTypeInfoObject(AssetTypeInfo& out) {
+	if (!expect('{'))
+		return false;
+
+	skipWS();
+
+	while (peek() != '}' && peek() != '\0') {
+		std::string key;
+		if (!parseString(key))
+			return false;
+
+		if (!expect(':'))
+			return false;
+
+		skipWS();
+
+		if (key == "compress") {
+			if (!parseBool(out.compress))
+				return false;
+
+		} else {
+			std::string dummy;
+			if (peek() == '"') {
+				if (!parseString(dummy))
+					return false;
+
+			} else {
+				while (position < source.size() && !std::isspace(static_cast<unsigned char>(peek()))
+					&& peek() != ',' && peek() != '}')
+					consume();
+			}
+		}
+
+		skipWS();
+		if (peek() == ',') {
+			consume();
+			skipWS();
+		}
+	}
+
+	return expect('}');
 }
 
 } // namespace BTPacker
