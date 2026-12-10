@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -17,11 +18,11 @@ namespace Blackthorn::Assets {
  *
  * Matching is ASCII case-insensitive. Nothing can override this list.
  */
-inline constexpr std::string_view FORBIDDEN_EXTENSIONS[] = {
+inline constexpr auto FORBIDDEN_EXTENSIONS = std::to_array<std::string_view>({
 	".btp",
 	".key",
 	".pub",
-};
+});
 
 /**
  * @brief Editor and version-control litter that is never an asset.
@@ -29,19 +30,19 @@ inline constexpr std::string_view FORBIDDEN_EXTENSIONS[] = {
  * Compared against the whole filename, ASCII case-insensitive, and given in
  * lowercase.
  */
-inline constexpr std::string_view HOUSEKEEPING_FILENAMES[] = {
+inline constexpr auto HOUSEKEEPING_FILENAMES = std::to_array<std::string_view>({
 	".ds_store",
 	"thumbs.db",
 	"desktop.ini",
 	".gitkeep",
 	".gitignore",
 	".gitattributes",
-};
+});
 
 /**
  * @brief How a path is treated by the built-in exclusion rules.
  */
-enum class ExclusionKind {
+enum class ExclusionKind : uint8_t {
 	None, ///< Not excluded by the built-in rules.
 
 	/// Skipped silently. Never an error.
