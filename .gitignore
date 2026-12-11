@@ -7,7 +7,7 @@ logs/
 saves/
 
 !engine/include/Blackthorn/saves/
-!engine/include/assets/
+!engine/include/Blackthorn/assets/
 !engine/src/assets/
 !engine/src/saves/
 
