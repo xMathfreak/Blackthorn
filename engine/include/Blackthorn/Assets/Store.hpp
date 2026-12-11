@@ -29,33 +29,50 @@ public:
 		}
 	};
 
+public:
+	/**
+	 * @brief The loaders registered for one type ID. Either member may be null, but not both.
+	 */
+	struct LoaderSet {
+		std::unique_ptr<IAssetLoader<AssetType>> sync;
+		std::unique_ptr<IAsyncAssetLoader<AssetType>> async;
+	};
+
 private:
 	std::vector<Slot> slots;
 
-	std::unique_ptr<IAssetLoader<AssetType>> syncLoader;
-	std::unique_ptr<IAsyncAssetLoader<AssetType>> asyncLoader;
+	/// Loaders by type ID name (see AssetManager::registerLoader).
+	/// In-flight async jobs hold raw pointers to loaders.
+	std::unordered_map<U32, LoaderSet> loaders;
 
 public:
 	Store() = default;
 
-	void setSyncLoader(std::unique_ptr<IAssetLoader<AssetType>> loader) {
-		syncLoader = std::move(loader);
+	/// Sets or replaces the loaders for @p typeName, an interned type ID.
+	void setLoaders(
+		U32 typeName,
+		std::unique_ptr<IAssetLoader<AssetType>> sync,
+		std::unique_ptr<IAsyncAssetLoader<AssetType>> async
+	) {
+		LoaderSet& set = loaders[typeName];
+		set.sync = std::move(sync);
+		set.async = std::move(async);
 	}
 
-	void setAsyncLoader(std::unique_ptr<IAsyncAssetLoader<AssetType>> loader) {
-		asyncLoader = std::move(loader);
+	/// The loaders registered for @p typeName, or nullptr if there are none.
+	[[nodiscard]] LoaderSet* findLoaders(U32 typeName) noexcept {
+		const auto it = loaders.find(typeName);
+		return it != loaders.end() ? &it->second : nullptr;
 	}
 
+	[[nodiscard]] const LoaderSet* findLoaders(U32 typeName) const noexcept {
+		const auto it = loaders.find(typeName);
+		return it != loaders.end() ? &it->second : nullptr;
+	}
+
+	/// True if any loader is registered for this store's AssetType.
 	[[nodiscard]] bool hasLoader() const noexcept {
-		return syncLoader != nullptr || asyncLoader != nullptr;
-	}
-
-	[[nodiscard]] bool hasSyncLoader() const noexcept {
-		return syncLoader != nullptr;
-	}
-
-	[[nodiscard]] bool hasAsyncLoader() const noexcept {
-		return asyncLoader != nullptr;
+		return !loaders.empty();
 	}
 
 	Slot& ensure(U32 name) {
@@ -184,14 +201,6 @@ public:
 		}
 
 		return total;
-	}
-
-	IAssetLoader<AssetType>* getSyncLoader() noexcept {
-		return syncLoader.get();
-	}
-
-	IAsyncAssetLoader<AssetType>* getAsyncLoader() noexcept {
-		return asyncLoader.get();
 	}
 };
 

@@ -61,6 +61,16 @@ inline std::string defaultAssetID(const std::filesystem::path& p) {
  * the asset and the recorded params, so reload() only works on assets that
  * are currently loaded or failed.
  *
+ * @section loader_selection Loader selection
+ * Loaders are registered under a type ID (see registerLoader()). A load picks its
+ * loader from the type of the asset's source file, AssetLoadParams::source, as
+ * declared by the pack's type table or, in loose builds, by the resolver's
+ * extension map. Selection is strict: that type must be registered for the asset
+ * type being loaded, and load() needs its synchronous loader while loadAsync()
+ * needs its asynchronous one. Otherwise the load fails with BT_ERROR and the
+ * asset is marked Failed. Params that build an asset from files of another type
+ * name their loader through LoadParams::loaderTypeID().
+ *
  * @section flushing Flushing
  * Call flushPendingUploads() once per frame. From a loading screen or scene
  * transition, block until all loads finish with flushAllPendingUploads().
@@ -210,8 +220,9 @@ public:
 	/**
 	 * @brief Synchronously loads @p ref. A no-op if the asset is already Ready.
 	 *
-	 * A pending async load for the same ref is cancelled, because the sync
-	 * result bumps the slot generation.
+	 * Uses the synchronous loader of the asset's type; see the class documentation
+	 * for how it is selected. A pending async load for the same ref is cancelled,
+	 * because the sync result bumps the slot generation.
 	 */
 	template <typename AssetType>
 	AssetRef<AssetType> load(AssetRef<AssetType> ref, const LoadParams& params) {
@@ -229,13 +240,13 @@ public:
 			slot.async = false;
 		}
 
-		if (!store.hasSyncLoader()) {
-			BT_DEBUG("AssetManager: missing sync loader for {}", typeid(AssetType).name());
+		auto* loaders = selectLoaders(store, ref, params, LoadMode::Sync);
+		if (!loaders) {
 			store.ensure(ref.name).status = AssetStatus::Failed;
 			return ref;
 		}
 
-		auto asset = store.getSyncLoader()->load(params);
+		auto asset = loaders->sync->load(params);
 
 		if (!asset) {
 			store.ensure(ref.name).status = AssetStatus::Failed;
@@ -266,7 +277,9 @@ public:
 	 * @brief Starts an async load of @p ref.
 	 *
 	 * A no-op if the asset is Ready or already Pending. Use reload() to refresh
-	 * a loaded asset. Without an async loader, this falls back to load().
+	 * a loaded asset. Uses the asynchronous loader of the asset's type; see the
+	 * class documentation for how it is selected. A type with only a synchronous
+	 * loader fails here, with no fallback to load().
 	 */
 	template <typename AssetType>
 	AssetRef<AssetType> loadAsync(AssetRef<AssetType> ref, const LoadParams& params) {
@@ -278,21 +291,22 @@ public:
 		if (current == AssetStatus::Ready || current == AssetStatus::Pending)
 			return ref;
 
-		if (!store.hasAsyncLoader()) {
-			BT_DEBUG("AssetManager: missing async loader for {}, using synchronous loading", typeid(AssetType).name());
-			return load(ref, params);
-		}
-
 		{
 			auto& slot = store.ensure(ref.name);
 			slot.params = params.clone();
 			slot.async = true;
 		}
 
+		auto* loaders = selectLoaders(store, ref, params, LoadMode::Async);
+		if (!loaders) {
+			store.ensure(ref.name).status = AssetStatus::Failed;
+			return ref;
+		}
+
 		const U64 generation = store.beginPending(ref.name);
 		++pendingTotal;
 
-		auto* loader = store.getAsyncLoader();
+		auto* loader = loaders->async.get();
 		auto paramsCopy = std::shared_ptr<LoadParams>(params.clone());
 		auto decodeHandle = jobs.createHandle();
 		const U32 name = ref.name;
@@ -395,19 +409,68 @@ public:
 	// ---- Loaders and resolver -----------------------------------------------
 
 	/**
-	 * @brief Registers the loaders for asset type AssetType.
+	 * @brief Registers the loaders that handle assets of type ID @p typeID.
+	 *
+	 * @code
+	 * manager.registerLoader<Texture>(
+	 *     Assets::TypeID::Texture,
+	 *     std::make_unique<TextureLoader>(),
+	 *     std::make_unique<AsyncTextureLoader>()
+	 * );
+	 * @endcode
+	 *
+	 * Several type IDs may map to the same AssetType, each with its own loaders.
+	 * Each type ID belongs to exactly one AssetType and has exactly one loader set:
+	 * registering an ID again for the same AssetType replaces its loaders, and
+	 * registering it for a different AssetType is an error.
 	 *
 	 * Flushes outstanding async loads first. Replacing a loader while its jobs
 	 * are in flight would leave them calling a destroyed object.
+	 *
+	 * @param typeID The type ID, e.g. Assets::TypeID::Texture or "com.example.voxel-world".
+	 *               Must pass validateTypeID(): "blackthorn." is reserved for built-in types.
+	 * @param sync   Synchronous loader, used by load(). May be null if @p async is set.
+	 * @param async  Asynchronous loader, used by loadAsync(). May be null if @p sync is set.
+	 * @throws std::invalid_argument if @p typeID is invalid, both loaders are null, or
+	 *         @p typeID is already registered for a different AssetType.
 	 */
 	template <typename AssetType>
 	void registerLoader(
+		std::string_view typeID,
 		std::unique_ptr<IAssetLoader<AssetType>> sync,
 		std::unique_ptr<IAsyncAssetLoader<AssetType>> async = nullptr
 	) {
+		if (const TypeIDError problem = validateTypeID(typeID); problem != TypeIDError::None) {
+			throw std::invalid_argument(
+				std::string("AssetManager: invalid type ID '") + std::string(typeID)
+				+ "' passed to registerLoader: " + describeTypeIDError(problem)
+			);
+		}
+
+		if (!sync && !async) {
+			throw std::invalid_argument(
+				std::string("AssetManager: registerLoader needs at least one loader for '")
+				+ std::string(typeID) + "'"
+			);
+		}
+
+		const void* key = Detail::typeKey<AssetType>();
+
+		if (const auto existing = typeNames.find(typeID)) {
+			const auto bound = typeBindings.find(*existing);
+
+			if (bound != typeBindings.end() && bound->second != key) {
+				throw std::invalid_argument(
+					std::string("AssetManager: type ID '") + std::string(typeID)
+					+ "' is already registered for a different asset type"
+				);
+			}
+		}
+
 		flushAllPendingUploads();
 
-		auto& store = getStore<AssetType>();
+		const U32 typeName = typeNames.intern(typeID);
+		typeBindings[typeName] = key;
 
 		if (sync)
 			sync->setResolver(&assetResolver);
@@ -415,8 +478,7 @@ public:
 		if (async)
 			async->setResolver(&assetResolver);
 
-		store.setSyncLoader(std::move(sync));
-		store.setAsyncLoader(std::move(async));
+		getStore<AssetType>().setLoaders(typeName, std::move(sync), std::move(async));
 	}
 
 	/// The resolver used for every asset read, in both build modes.
@@ -483,7 +545,84 @@ private:
 			: nullptr;
 	}
 
+	enum class LoadMode { Sync, Async };
+
+	/**
+	 * @brief Picks the loaders for a load request, or logs BT_ERROR and returns nullptr.
+	 *
+	 * The loader's type ID is LoadParams::loaderTypeID() if the params name one.
+	 * Otherwise it is the declared type of AssetLoadParams::source, from the pack's
+	 * type table or, in loose builds, the extension map. That type must be registered
+	 * for AssetType, and must have the loader that @p mode needs. There is no
+	 * fallback: a mismatch fails the load.
+	 */
+	template <typename AssetType>
+	typename Store<AssetType>::LoaderSet* selectLoaders(
+		Store<AssetType>& store,
+		AssetRef<AssetType> ref,
+		const LoadParams& params,
+		LoadMode mode
+	) {
+		const std::string label(names.nameOf(ref.name));
+
+		std::string typeID(params.loaderTypeID());
+
+		if (typeID.empty()) {
+			const auto* assetParams = dynamic_cast<const AssetLoadParams*>(&params);
+
+			if (!assetParams) {
+				BT_ERROR("AssetManager: cannot load '{}': its params have no source path and name no loader type", label);
+				return nullptr;
+			}
+
+			const std::string source = defaultAssetID(assetParams->source);
+			const std::optional<std::string> declared = assetResolver.typeOf(source);
+
+			if (!declared) {
+				BT_ERROR("AssetManager: cannot load '{}': '{}' was not found, so its type is unknown", label, source);
+				return nullptr;
+			}
+
+			typeID = *declared;
+		}
+
+		const auto typeName = typeNames.find(typeID);
+		const auto bound = typeName ? typeBindings.find(*typeName) : typeBindings.end();
+
+		if (bound == typeBindings.end()) {
+			BT_ERROR("AssetManager: cannot load '{}': type '{}' has no registered loader", label, typeID);
+			return nullptr;
+		}
+
+		if (bound->second != Detail::typeKey<AssetType>()) {
+			BT_ERROR(
+				"AssetManager: type mismatch loading '{}' as {}: its type '{}' is registered for a different asset type",
+				label, typeid(AssetType).name(), typeID
+			);
+			return nullptr;
+		}
+
+		auto* loaders = store.findLoaders(*typeName);
+		const bool usable = loaders && (mode == LoadMode::Sync ? loaders->sync != nullptr : loaders->async != nullptr);
+
+		if (!usable) {
+			BT_ERROR(
+				"AssetManager: cannot load '{}': type '{}' has no {} loader registered",
+				label, typeID, mode == LoadMode::Sync ? "synchronous" : "asynchronous"
+			);
+			return nullptr;
+		}
+
+		return loaders;
+	}
+
 	NameTable names;
+
+	/// Interned type IDs, kept apart from asset names.
+	NameTable typeNames;
+
+	/// Type ID name -> the AssetType (as a typeKey) it is registered for.
+	std::unordered_map<U32, const void*> typeBindings;
 
 	AssetResolver assetResolver;
 
