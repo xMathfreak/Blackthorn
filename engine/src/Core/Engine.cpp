@@ -2,6 +2,7 @@
 
 #include <SDL3_ttf/SDL_ttf.h>
 
+#include "Blackthorn/Assets/BuiltinAssetTypes.hpp"
 #include "Blackthorn/Core/Settings.hpp"
 #include "Blackthorn/Debug/Logger.hpp"
 #include "Blackthorn/Debug/Profiler.hpp"
@@ -253,41 +254,49 @@ void Engine::initGraphics(const EngineConfig& cfg) {
 
 void Engine::initAssetLoaders() {
 	assetManager->registerLoader<Audio::AudioClip>(
+		Assets::TypeID::Audio,
 		std::make_unique<Audio::AudioLoader>(),
 		std::make_unique<Audio::AsyncAudioLoader>()
 	);
 
 	assetManager->registerLoader<Graphics::Texture>(
+		Assets::TypeID::Texture,
 		std::make_unique<Graphics::TextureLoader>(),
 		std::make_unique<Graphics::AsyncTextureLoader>()
 	);
 
 	assetManager->registerLoader<Graphics::Shader>(
+		Assets::TypeID::Shader,
 		std::make_unique<Graphics::ShaderLoader>(),
 		std::make_unique<Graphics::AsyncShaderLoader>()
 	);
 
 	assetManager->registerLoader<Fonts::BitmapFont>(
+		Assets::TypeID::BitmapFont,
 		std::make_unique<Fonts::BitmapFontLoader>(),
 		std::make_unique<Fonts::AsyncBitmapFontLoader>()
 	);
 
 	assetManager->registerLoader<Fonts::TrueTypeFont>(
+		Assets::TypeID::TrueTypeFont,
 		std::make_unique<Fonts::TrueTypeFontLoader>(),
 		std::make_unique<Fonts::AsyncTrueTypeFontLoader>()
 	);
 
 	assetManager->registerLoader<Animation::SpriteClip>(
+		Assets::TypeID::SpriteClip,
 		std::make_unique<Animation::SpriteClipLoader>(),
 		std::make_unique<Animation::AsyncSpriteClipLoader>()
 	);
 
 	assetManager->registerLoader<Particles::ParticleEffect>(
+		Assets::TypeID::ParticleEffect,
 		std::make_unique<Particles::ParticleEffectLoader>(*assetManager),
 		std::make_unique<Particles::AsyncParticleEffectLoader>()
 	);
 
 	assetManager->registerLoader<Localization::LocalizationSource>(
+		Assets::TypeID::Localization,
 		std::make_unique<Localization::LocalizationSourceLoader>(localizationManager),
 		std::make_unique<Localization::AsyncLocalizationSourceLoader>(localizationManager)
 	);

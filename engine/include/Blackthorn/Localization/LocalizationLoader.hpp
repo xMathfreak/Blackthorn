@@ -8,6 +8,7 @@
 
 #include "Blackthorn/Assets/AssetManager.hpp"
 #include "Blackthorn/Assets/AssetResolver.hpp"
+#include "Blackthorn/Assets/BuiltinAssetTypes.hpp"
 #include "Blackthorn/Assets/IAssetLoader.hpp"
 #include "Blackthorn/Assets/LoadParams.hpp"
 #include "Blackthorn/Assets/RawAssetData.hpp"
@@ -63,6 +64,11 @@ struct BLACKTHORN_API LocaleLoadParams final : Assets::AssetLoadParams {
 
 	[[nodiscard]] std::unique_ptr<Assets::LoadParams> clone() const override {
 		return std::make_unique<LocaleLoadParams>(*this);
+	}
+
+	/// A locale file is often plain JSON, whose extension says nothing about its type.
+	[[nodiscard]] std::string_view loaderTypeID() const noexcept override {
+		return Assets::TypeID::Localization;
 	}
 };
 

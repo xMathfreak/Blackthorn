@@ -9,6 +9,7 @@
 
 #include "Blackthorn/Assets/AssetManager.hpp"
 #include "Blackthorn/Assets/AssetResolver.hpp"
+#include "Blackthorn/Assets/BuiltinAssetTypes.hpp"
 #include "Blackthorn/Assets/IAssetLoader.hpp"
 #include "Blackthorn/Assets/LoadParams.hpp"
 #include "Blackthorn/Assets/RawAssetData.hpp"
@@ -35,6 +36,11 @@ struct BLACKTHORN_API BitmapParams final : Assets::AssetLoadParams {
 
 	[[nodiscard]] std::unique_ptr<Assets::LoadParams> clone() const override {
 		return std::make_unique<BitmapParams>(*this);
+	}
+
+	/// The source is a texture, but the asset being built is a bitmap font.
+	[[nodiscard]] std::string_view loaderTypeID() const noexcept override {
+		return Assets::TypeID::BitmapFont;
 	}
 };
 
