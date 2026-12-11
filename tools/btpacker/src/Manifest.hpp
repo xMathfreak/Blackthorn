@@ -57,8 +57,8 @@ struct ManifestAsset {
  *   path - path relative to the input directory. The asset ID is root + "/" + path,
  *          for example "assets/textures/player.png". (required)
  *   type - the asset's type ID (required). Either a built-in ID ("blackthorn.texture",
- *          "blackthorn.audio", "blackthorn.shader", "blackthorn.font",
- *          "blackthorn.sprite-clip", "blackthorn.particle-effect",
+ *          "blackthorn.audio", "blackthorn.shader", "blackthorn.truetype-font",
+ *          "blackthorn.bitmap-font", "blackthorn.sprite-clip", "blackthorn.particle-effect",
  *          "blackthorn.localization", "blackthorn.script", "blackthorn.raw") or a
  *          custom ID in your own namespace, such as "com.example.voxel-world". Custom IDs
  *          are stored in the pack unchanged. The "blackthorn." namespace is reserved for

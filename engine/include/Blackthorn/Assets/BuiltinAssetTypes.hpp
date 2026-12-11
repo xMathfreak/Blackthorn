@@ -20,7 +20,8 @@ namespace TypeID {
 inline constexpr std::string_view Texture = "blackthorn.texture";
 inline constexpr std::string_view Audio = "blackthorn.audio";
 inline constexpr std::string_view Shader = "blackthorn.shader";
-inline constexpr std::string_view Font = "blackthorn.font";
+inline constexpr std::string_view TrueTypeFont = "blackthorn.truetype-font";
+inline constexpr std::string_view BitmapFont = "blackthorn.bitmap-font";
 inline constexpr std::string_view SpriteClip = "blackthorn.sprite-clip";
 inline constexpr std::string_view ParticleEffect = "blackthorn.particle-effect";
 inline constexpr std::string_view Localization = "blackthorn.localization";
@@ -36,7 +37,8 @@ inline constexpr auto BUILTIN_TYPE_IDS = std::to_array<std::string_view>({
 	TypeID::Texture,
 	TypeID::Audio,
 	TypeID::Shader,
-	TypeID::Font,
+	TypeID::TrueTypeFont,
+	TypeID::BitmapFont,
 	TypeID::SpriteClip,
 	TypeID::ParticleEffect,
 	TypeID::Localization,
@@ -94,12 +96,12 @@ inline constexpr auto BUILTIN_EXTENSIONS = std::to_array<BuiltinExtension>({
 	{ .extension=".wgsl", .typeID=TypeID::Shader },
 	{ .extension=".spv", .typeID=TypeID::Shader },
 
-	// Fonts.
-	{ .extension=".ttf", .typeID=TypeID::Font },
-	{ .extension=".otf", .typeID=TypeID::Font },
-	{ .extension=".woff", .typeID=TypeID::Font },
-	{ .extension=".woff2", .typeID=TypeID::Font },
-	{ .extension=".btf", .typeID=TypeID::Font },
+	// Fonts. TrueType and bitmap fonts are different asset types with different loaders.
+	{ .extension=".ttf", .typeID=TypeID::TrueTypeFont },
+	{ .extension=".otf", .typeID=TypeID::TrueTypeFont },
+	{ .extension=".woff", .typeID=TypeID::TrueTypeFont },
+	{ .extension=".woff2", .typeID=TypeID::TrueTypeFont },
+	{ .extension=".btf", .typeID=TypeID::BitmapFont },
 
 	// Engine formats.
 	{ .extension=".btclip", .typeID=TypeID::SpriteClip },
