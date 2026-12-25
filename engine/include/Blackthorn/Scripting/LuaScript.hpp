@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -14,6 +15,7 @@
 #include "Blackthorn/Core/Export.hpp"
 #include "Blackthorn/Debug/Logger.hpp"
 #include "Blackthorn/Scripting/LuaConverter.hpp"
+#include "Blackthorn/Scripting/LuaFunctionRef.hpp"
 #include "Blackthorn/Scripting/LuaResult.hpp"
 
 namespace Blackthorn::Scripting {
@@ -56,6 +58,9 @@ public:
 	/**
 	 * @brief Closes the state. Finalizers run now, so engine objects they touch
 	 *        must still be alive. Destroy LuaScript before the systems it uses.
+	 *
+	 * LuaFunctionRef objects that outlive the script become invalid and are
+	 * safe to destroy afterwards.
 	 */
 	~LuaScript();
 
@@ -119,10 +124,27 @@ public:
 	template <typename R = void, typename... Args>
 	[[nodiscard]] LuaResult<R> call(std::string_view name, const Args&... args);
 
+	/**
+	 * @brief Calls a function held by a LuaFunctionRef.
+	 *
+	 * Same limits and error reporting as the overload that takes a name.
+	 * Fails if @p fn is invalid or was issued by a different script.
+	 */
+	template <typename R = void, typename... Args>
+	[[nodiscard]] LuaResult<R> call(const LuaFunctionRef& fn, const Args&... args);
+
 	/// @return Bytes currently allocated by the Lua state.
 	[[nodiscard]] size_t memoryUsed() const noexcept { return memBudget.used; }
 
+	/**
+	 * @brief Finds the script that owns @p L.
+	 * @pre @p L is a state created by a LuaScript, or a thread of one.
+	 */
+	[[nodiscard]] static LuaScript* fromState(lua_State* L) noexcept;
+
 private:
+	friend class LuaFunctionRef;
+
 	/// Heap accounting shared with the Lua allocator. Must outlive state.
 	struct MemoryBudget {
 		size_t used = 0;
@@ -140,6 +162,17 @@ private:
 	int protectedCall(int nargs, int nresults, int handler);
 	void assertOwningThread() const noexcept;
 
+	/// Releases a registry slot held by a LuaFunctionRef.
+	void releaseRef(int ref) noexcept;
+
+	/**
+	 * @brief Shared body of both call() overloads.
+	 * @param locate   Pushes the callee. Returns false if it cannot.
+	 * @param describe Builds the error text for that failure. Runs only then.
+	 */
+	template <typename R, typename Locate, typename Describe, typename... Args>
+	LuaResult<R> invoke(Locate&& locate, Describe&& describe, const Args&... args);
+
 	LuaScriptConfig config;
 	MemoryBudget memBudget;
 	lua_State* state = nullptr;
@@ -147,10 +180,44 @@ private:
 	std::thread::id owningThread;
 	std::chrono::steady_clock::time_point deadline{};
 	int activeCalls = 0; ///< Depth of protected calls in progress.
+	std::shared_ptr<Detail::ScriptLife> life; ///< Shared with every LuaFunctionRef.
 };
 
 template <typename R, typename... Args>
 LuaResult<R> LuaScript::call(std::string_view name, const Args&... args) {
+	return invoke<R>(
+		[&] {
+			// Look up the function with a raw get. A plain gettable could run a
+			// metamethod that a script installed on its own environment, and an
+			// error raised there would be unprotected.
+			pushEnvironment();
+			lua_pushlstring(state, name.data(), name.size());
+			lua_rawget(state, -2);
+			lua_remove(state, -2);
+			return lua_isfunction(state, -1) != 0;
+		},
+		[&] {
+			return "'" + std::string(name) + "' is not a function";
+		},
+		args...
+	);
+}
+
+template <typename R, typename... Args>
+LuaResult<R> LuaScript::call(const LuaFunctionRef& fn, const Args&... args) {
+	return invoke<R>(
+		[&] {
+			return fn.push(state);
+		},
+		[&] {
+			return std::string("function reference is no longer valid");
+		},
+		args...
+	);
+}
+
+template <typename R, typename Locate, typename Describe, typename... Args>
+LuaResult<R> LuaScript::invoke(Locate&& locate, Describe&& describe, const Args&... args) {
 	assertOwningThread();
 
 	const int top = lua_gettop(state);
@@ -160,17 +227,9 @@ LuaResult<R> LuaScript::call(std::string_view name, const Args&... args) {
 	lua_pushcfunction(state, traceback);
 	const int handler = top + 1;
 
-	// Look up the function with a raw get. A plain gettable could run a
-	// metamethod that a script installed on its own environment, and an error
-	// raised there would be unprotected.
-	pushEnvironment();
-	lua_pushlstring(state, name.data(), name.size());
-	lua_rawget(state, -2);
-	lua_remove(state, -2);
-
-	if (!lua_isfunction(state, -1)) {
+	if (!locate()) {
 		lua_settop(state, top);
-		return LuaError{ .message="'" + std::string(name) + "' is not a function", .argIndex=0 };
+		return LuaError{ .message=describe(), .argIndex=0 };
 	}
 
 	(LuaConverter<std::decay_t<Args>>::push(state, args), ...);
@@ -192,7 +251,6 @@ LuaResult<R> LuaScript::call(std::string_view name, const Args&... args) {
 		lua_settop(state, top);
 		return result;
 	}
-
 }
 
 } // namespace Blackthorn::Scripting

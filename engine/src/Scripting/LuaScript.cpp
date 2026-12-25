@@ -70,6 +70,9 @@ std::string LuaScript::errorMessage(lua_State* L) {
 
 LuaScript::LuaScript(LuaScriptConfig cfg)
 	: config(std::move(cfg)), owningThread(std::this_thread::get_id()) {
+	life = std::make_shared<Detail::ScriptLife>();
+	life->script = this;
+
 	// The budget has no limit during setup, so setup cannot fail on memory.
 	state = lua_newstate(allocate, &memBudget, 0);
 	if (!state)
@@ -88,6 +91,10 @@ LuaScript::LuaScript(LuaScriptConfig cfg)
 
 LuaScript::~LuaScript() {
 	assertOwningThread();
+
+	// References outliving this script must not touch the state once it closes.
+	life->script = nullptr;
+
 	if (state)
 		lua_close(state);
 }
@@ -138,6 +145,15 @@ void LuaScript::pushEnvironment() const {
 
 void LuaScript::assertOwningThread() const noexcept {
 	assert(std::this_thread::get_id() == owningThread && "LuaScript used off its owning thread");
+}
+
+LuaScript* LuaScript::fromState(lua_State* L) noexcept {
+	return *static_cast<LuaScript**>(lua_getextraspace(L));
+}
+
+void LuaScript::releaseRef(int ref) noexcept {
+	assertOwningThread();
+	luaL_unref(state, LUA_REGISTRYINDEX, ref);
 }
 
 int LuaScript::protectedCall(int nargs, int nresults, int handler) {
