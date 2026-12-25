@@ -124,6 +124,8 @@ bool Engine::init(const EngineConfig& cfg) {
 		return false;
 	}
 
+	SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+
 	audioManager = std::make_unique<Audio::AudioManager>();
 	audioManager->setAssetResolver(assetManager->resolver());
 
@@ -316,6 +318,7 @@ void Engine::shutdown() {
 
 	assetManager.reset();
 	cleanupGraphics();
+	SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 
 	Runtime::shutdown();
 }
