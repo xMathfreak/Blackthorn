@@ -1,4 +1,4 @@
-#include "Blackthorn/Tests.hpp"
+#include "Tests.hpp"
 
 int main(int argc, char** argv) {
 	// argc/argv lets --shuffle / --seed=N / --repeat=N / --timeout=MS be
