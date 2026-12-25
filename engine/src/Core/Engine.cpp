@@ -653,7 +653,7 @@ void Engine::applyEngineSettings() {
 	audioManager->setCategoryVolume(Audio::AudioCategory::SFX,
 		*s.get<float>("audio", "sfx_volume"));
 
-	inputManager.loadBindingsFromSettings();
+	inputManager.loadSettings();
 }
 
 void Engine::applyPostProcessing() {
