@@ -183,8 +183,8 @@ bool Engine::init(const EngineConfig& cfg) {
 }
 
 void Engine::initGraphics(const EngineConfig& cfg) {
-	if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
-		BT_ERROR("SDL: Failed to initialize video or audio subsystem(s): {}", SDL_GetError());
+	if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+		BT_ERROR("SDL: Failed to initialize video subsystem(s): {}", SDL_GetError());
 		return;
 	}
 
