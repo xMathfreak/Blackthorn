@@ -18,13 +18,13 @@
 #include "Blackthorn/Assets/IAssetLoader.hpp"
 #include "Blackthorn/Assets/IStore.hpp"
 #include "Blackthorn/Assets/LoadParams.hpp"
-#include "Blackthorn/Assets/NameTable.hpp"
 #include "Blackthorn/Assets/RawAssetData.hpp"
 #include "Blackthorn/Assets/Store.hpp"
 #include "Blackthorn/Assets/TypeKey.hpp"
 #include "Blackthorn/Core/Export.hpp"
 #include "Blackthorn/Debug/Logger.hpp"
 #include "Blackthorn/Jobs/JobSystem.hpp"
+#include "Blackthorn/Types/NameTable.hpp"
 
 namespace Blackthorn::Assets {
 
@@ -545,7 +545,7 @@ private:
 			: nullptr;
 	}
 
-	enum class LoadMode { Sync, Async };
+	enum class LoadMode : U8 { Sync, Async };
 
 	/**
 	 * @brief Picks the loaders for a load request, or logs BT_ERROR and returns nullptr.
@@ -616,10 +616,10 @@ private:
 		return loaders;
 	}
 
-	NameTable names;
+	NameTable<> names;
 
 	/// Interned type IDs, kept apart from asset names.
-	NameTable typeNames;
+	NameTable<> typeNames;
 
 	/// Type ID name -> the AssetType (as a typeKey) it is registered for.
 	std::unordered_map<U32, const void*> typeBindings;

@@ -1,16 +1,17 @@
 #pragma once
 
+#include <concepts>
 #include <deque>
 #include <optional>
 #include <stdexcept>
-#include <string>
 #include <string_view>
 #include <unordered_map>
 
 #include "Blackthorn/Types/Numeric.hpp"
 
-namespace Blackthorn::Assets {
+namespace Blackthorn {
 
+template <std::unsigned_integral IndexType = U32>
 class NameTable {
 public:
 	NameTable() = default;
@@ -18,14 +19,14 @@ public:
 	NameTable(const NameTable&) = delete;
 	NameTable& operator=(const NameTable&) = delete;
 
-	U32 intern(std::string_view name) {
+	IndexType intern(std::string_view name) {
 		if (const auto it = ids.find(name); it != ids.end())
 			return it->second;
 
-		if (names.size() >= U32_MAX)
+		if (names.size() >= std::numeric_limits<IndexType>::max())
 			throw std::length_error("NameTable: Name table exhausted");
 
-		const U32 id = static_cast<U32>(names.size());
+		const auto id = static_cast<IndexType>(names.size());
 
 		names.emplace_back(name);
 
@@ -39,7 +40,7 @@ public:
 		return id;
 	}
 
-	std::optional<U32> find(std::string_view name) const {
+	std::optional<IndexType> find(std::string_view name) const {
 		auto it = ids.find(name);
 		if (it != ids.end())
 			return it->second;
@@ -47,12 +48,12 @@ public:
 		return std::nullopt;
 	}
 
-	std::string_view nameOf(U32 id) const { return names.at(id); }
-	size_t size() const noexcept { return names.size(); }
+	std::string_view nameOf(IndexType id) const { return names.at(id); }
+	[[nodiscard]] size_t size() const noexcept { return names.size(); }
 
 private:
 	std::deque<std::string> names;
-	std::unordered_map<std::string_view, U32> ids;
+	std::unordered_map<std::string_view, IndexType> ids;
 };
 
-} // namespace Blackthorn::Assets
+} // namespace Blackthorn
