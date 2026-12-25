@@ -1,14 +1,17 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #include <glm/glm.hpp>
 #include <SDL3/SDL.h>
 
 #include "Blackthorn/Core/Export.hpp"
+#include "Blackthorn/Input/InputIdentifier.hpp"
 #include "Blackthorn/Types/Numeric.hpp"
 #include "Blackthorn/Types/StringHash.hpp"
 
@@ -30,35 +33,71 @@ enum class ButtonState : U8 {
 
 class BLACKTHORN_API InputManager {
 private:
+	struct Gamepad {
+		SDL_Gamepad* handle = nullptr;
+		SDL_JoystickID instanceID = 0;
+	};
+
+	struct GamepadState {
+		std::unordered_map<SDL_GamepadButton, ButtonState> state;
+
+		glm::vec2 leftStick{0.0f};
+		glm::vec2 rightStick{0.0f};
+
+		float leftTrigger = 0.0f;
+		float rightTrigger = 0.0f;
+	};
+
+	struct ActionBinding {
+		std::vector<SDL_Keycode> keys;
+		std::vector<SDL_GamepadButton> buttons;
+	};
+
 	std::unordered_map<SDL_Keycode, ButtonState> keyStates;
+	std::unordered_map<SDL_JoystickID, GamepadState> gamepadButtonStates;
+
+	std::vector<Gamepad> gamepads;
 
 	glm::vec2 mousePosition{0, 0};
 	glm::vec2 mouseDelta{0, 0};
 	glm::vec2 mouseWheel{0, 0};
 	std::array<ButtonState, 6> mouseButtons{};
 
-	struct ActionBinding {
-		SDL_Keycode primary;
-		SDL_Keycode alternative;
-	};
+	std::unordered_map<std::string, ActionBinding, StringHash, StringEqual> actions;
 
-	std::unordered_map<std::string, ActionBinding, StringHash, std::equal_to<>> actions;
-
+	I16 gamepadAxisDeadzone = 8000;
 	bool textInputEnabled = false;
 	std::string textInput;
+	SDL_Window* targetWindow = nullptr;
 
 public:
 	InputManager();
+	~InputManager();
 
 	InputManager(const InputManager&) = delete;
 	InputManager& operator=(const InputManager&) = delete;
 
 	/** @brief Returns the human readable name of an SDL_Keycode. */
-	static std::string keyName(SDL_Keycode key);
+	static std::optional<std::string> keyName(SDL_Keycode key);
 
 	/** @brief Resolves a human readable key name to an SDL_Keycode. */
-	static SDL_Keycode keyFromName(std::string_view name);
+	static std::optional<SDL_Keycode> keyFromName(std::string_view name);
 
+	/** @brief Returns the human readable name of an SDL_GamepadButton. */
+	static std::optional<std::string> buttonName(SDL_GamepadButton button);
+
+	/** @brief Resolves a human readable gamepad button name to an SDL_GamepadButton. */
+	static std::optional<SDL_GamepadButton> buttonFromName(std::string_view name);
+
+	/** @brief Returns the human readable name of an SDL_GamepadAxis. */
+	static std::optional<std::string> axisName(SDL_GamepadAxis axis);
+
+	/** @brief Resolves a human readable gamepad axis name to an SDL_GamepadAxis. */
+	static std::optional<SDL_GamepadAxis> axisFromName(std::string_view name);
+
+	static std::optional<InputIdentifier> inputFromName(std::string_view name);
+
+	static std::optional<std::string> inputName(const InputIdentifier& input);
 
 	/**
 	 * @brief Processes an SDL input event and updates the corresponding
@@ -209,39 +248,95 @@ public:
 
 
 	/**
+	 * @brief Checks whether a gamepad button is currently held down.
+	 *
+	 * @param handle SDL gamepad button code.
+	 * @param button SDL gamepad button code.
+	 * @return true if the button is Pressed or Down; false otherwise.
+	 */
+	bool isButtonDown(SDL_JoystickID id, SDL_GamepadButton button) const;
+
+	/**
+	 * @brief Checks whether a gamepad button was pressed during the current
+	 *        frame.
+	 *
+	 * @param button SDL gamepad button code.
+	 * @return true if the button is in the Pressed state; false otherwise.
+	 */
+	bool isButtonPressed(SDL_JoystickID id, SDL_GamepadButton button) const;
+
+	/**
+	 * @brief Checks whether a gamepad button was released during the current
+	 *        frame.
+	 *
+	 * @param button SDL gamepad button code.
+	 * @return true if the button is in the Released state; false otherwise.
+	 */
+	bool isButtonReleased(SDL_JoystickID id, SDL_GamepadButton button) const;
+
+	/**
+	 * @brief Checks whether a gamepad button is currently up.
+	 *
+	 * @param button SDL gamepad button code.
+	 * @return true if the button is Up or has no recorded state; false otherwise.
+	 */
+	bool isButtonUp(SDL_JoystickID id, SDL_GamepadButton button) const;
+
+	glm::vec2 getLeftStick(SDL_JoystickID id) const;
+
+	glm::vec2 getRightStick(SDL_JoystickID id) const;
+
+	float getLeftTrigger(SDL_JoystickID id) const;
+
+	float getRightTrigger(SDL_JoystickID id) const;
+
+
+	/**
 	 * @brief Registers a named input action using keyboard keycodes.
 	 *
-	 * An action can be triggered by either its primary or alternative key.
-	 * The alternative key is optional.
-	 *
 	 * @param action Name identifying the action.
-	 * @param key Primary SDL keyboard keycode.
-	 * @param altKey Alternative SDL keyboard keycode.
-	 *                Defaults to SDLK_UNKNOWN (no alternative).
-	 *
-	 * @note Existing actions are not overwritten by this overload because
-	 *       it uses emplace().
+	 * @param key    SDL keyboard keycode.
 	 */
 	void registerAction(
 		std::string_view action,
-		SDL_Keycode key,
-		SDL_Keycode altKey = SDLK_UNKNOWN
+		SDL_Keycode key
 	);
 
 	/**
-	 * @brief Registers a named input action using human-readable key names.
-	 *
-	 * Resolves the supplied key names into SDL keyboard keycodes.
+	 * @brief Registers a named input action using gamepad buttons.
 	 *
 	 * @param action Name identifying the action.
-	 * @param primaryKey Human-readable name of the primary key.
-	 * @param altKey Human-readable name of the alternative key.
-	 *               Optional; an empty string means no alternative.
+	 * @param button SDL gamepad button.
 	 */
 	void registerAction(
 		std::string_view action,
-		std::string_view primaryKey,
-		std::string_view altKey = ""
+		SDL_GamepadButton button
+	);
+
+	/**
+	 * @brief Registers a named input action using human readable key or gamepad button names.
+	 *
+	 * @param action Name of the identifying action.
+	 * @param input  Human readable name of the input key or gamepad button.
+	 */
+	void registerAction(
+		std::string_view action,
+		std::string_view input
+	);
+
+	void replaceAction(
+		std::string_view action,
+		SDL_Keycode key
+	);
+
+	void replaceAction(
+		std::string_view action,
+		SDL_GamepadButton button
+	);
+
+	void replaceAction(
+		std::string_view action,
+		std::string_view input
 	);
 
 	/**
@@ -279,6 +374,8 @@ public:
 	 */
 	bool isActionPressed(std::string_view action) const;
 
+	bool isActionReleased(std::string_view action) const;
+
 
 	/**
 	 * @brief Enables or disables SDL text input for a window.
@@ -311,21 +408,33 @@ public:
 
 
 	/**
-	 * @brief Saves the registered input action bindings to the settings.
+	 * @brief Saves the registered user side input settings.
 	 */
-	void saveBindingsToSettings() const;
+	void saveSettings() const;
 
 	/**
-	 * @brief Loads input action bindings from the settings.
+	 * @brief Loads user side input settings.
 	 */
-	void loadBindingsFromSettings();
+	void loadSettings();
 
 	void setTargetWindow(SDL_Window* win) noexcept;
+
+	std::vector<SDL_JoystickID> getGamepads() const;
+
+	const Gamepad* findGamepad(SDL_JoystickID id) const;
+
+	void setGamepadAxisDeadzone(I16 deadzone);
 
 private:
 	void updateButtonState(ButtonState& state);
 
-	SDL_Window* targetWindow = nullptr;
+	void openGamepad(SDL_JoystickID instanceID);
+	void closeGamepad(SDL_JoystickID instanceID);
+
+	float normalizeStickAxis(I16 value) const noexcept;
+
+	void registerAction(std::string_view, SDL_GamepadAxis) {}
+	void replaceAction(std::string_view, SDL_GamepadAxis) {}
 };
 
 } // namespace Blackthorn::Input
