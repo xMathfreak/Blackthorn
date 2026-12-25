@@ -21,3 +21,11 @@ struct StringHash {
 		return std::hash<std::string_view>{}(s);
 	}
 };
+
+struct StringEqual {
+	using is_transparent = void;
+
+	bool operator()(std::string_view lhs, std::string_view rhs) const noexcept {
+		return lhs == rhs;
+	}
+};
