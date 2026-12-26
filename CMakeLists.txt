@@ -31,8 +31,8 @@ message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 # Hide console in Release mode (Windows only)
 function(enable_windows_gui target)
 	if(WIN32)
-		target_link_options(${target} PRIVATE
-			$<$<CONFIG:Release>:-mwindows>
+		set_target_properties(${target} PROPERTIES
+			WIN32_EXECUTABLE $<$<CONFIG:Release>:TRUE>
 		)
 	endif()
 endfunction()
