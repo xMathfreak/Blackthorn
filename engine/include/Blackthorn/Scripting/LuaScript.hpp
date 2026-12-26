@@ -2,8 +2,10 @@
 
 #include <chrono>
 #include <cstddef>
+#include <exception>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -173,6 +175,12 @@ private:
 	template <typename R, typename Locate, typename Describe, typename... Args>
 	LuaResult<R> invoke(Locate&& locate, Describe&& describe, const Args&... args);
 
+	/// Runs the body of invoke() from inside lua_pcall. The body is passed as light userdata at index 1.
+	template <typename Body>
+	static int callTrampoline(lua_State* L) {
+		return (*static_cast<Body*>(lua_touserdata(L, 1)))(L);
+	}
+
 	LuaScriptConfig config;
 	MemoryBudget memBudget;
 	lua_State* state = nullptr;
@@ -221,21 +229,53 @@ LuaResult<R> LuaScript::invoke(Locate&& locate, Describe&& describe, const Args&
 	assertOwningThread();
 
 	const int top = lua_gettop(state);
-	if (!lua_checkstack(state, static_cast<int>(sizeof...(Args)) + 4))
+
+	// Looking up the callee, pushing the arguments, the call, and reading the
+	// result can all allocate in the Lua state, and a failed allocation raises
+	// an error. With no protected call active that error aborts the process, so
+	// a script that has used up its memory could take the game down with it.
+	// Everything therefore runs inside one protected call, in `body`.
+	if (!lua_checkstack(state, 4))
 		return LuaError{ .message="Lua stack overflow", .argIndex=0 };
+
+	bool found = true;
+	std::string failure; // Set when a C++ exception is caught in `body`.
+	std::optional<LuaResult<R>> converted;
+
+	// `body` holds no objects with destructors at the points where Lua can raise an error.
+	auto body = [&](lua_State* L) -> int {
+		try {
+			luaL_checkstack(L, static_cast<int>(sizeof...(Args)) + 4, "too many arguments");
+
+			if (!locate()) {
+				found = false;
+				return 0;
+			}
+
+			(LuaConverter<std::decay_t<Args>>::push(L, args), ...);
+			lua_call(L, static_cast<int>(sizeof...(Args)), std::is_void_v<R> ? 0 : 1);
+
+			if constexpr (!std::is_void_v<R>)
+				converted = LuaConverter<R>::fromLua(L, -1);
+		} catch (const std::exception& e) {
+			failure = e.what();
+
+			if (failure.empty())
+				failure = "C++ exception";
+		}
+
+		// Raised outside the try block, once nothing is left to unwind.
+		return failure.empty() ? 0 : luaL_error(L, "%s", failure.c_str());
+	};
+
+	using Body = decltype(body);
 
 	lua_pushcfunction(state, traceback);
 	const int handler = top + 1;
+	lua_pushcfunction(state, &callTrampoline<Body>);
+	lua_pushlightuserdata(state, &body);
 
-	if (!locate()) {
-		lua_settop(state, top);
-		return LuaError{ .message=describe(), .argIndex=0 };
-	}
-
-	(LuaConverter<std::decay_t<Args>>::push(state, args), ...);
-
-	const int resultCount = std::is_void_v<R> ? 0 : 1;
-	const int status = protectedCall(static_cast<int>(sizeof...(Args)), resultCount, handler);
+	const int status = protectedCall(1, 0, handler);
 
 	if (status != LUA_OK) {
 		LuaError error{ .message=errorMessage(state), .argIndex=0 };
@@ -243,14 +283,15 @@ LuaResult<R> LuaScript::invoke(Locate&& locate, Describe&& describe, const Args&
 		return error;
 	}
 
-	if constexpr (std::is_void_v<R>) {
-		lua_settop(state, top);
+	lua_settop(state, top);
+
+	if (!found)
+		return LuaError{ .message=describe(), .argIndex=0 };
+
+	if constexpr (std::is_void_v<R>)
 		return {};
-	} else {
-		LuaResult<R> result = LuaConverter<R>::fromLua(state, -1);
-		lua_settop(state, top);
-		return result;
-	}
+	else
+		return std::move(*converted);
 }
 
 } // namespace Blackthorn::Scripting
