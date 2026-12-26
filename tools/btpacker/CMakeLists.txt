@@ -31,8 +31,8 @@ target_add_platform_resources(btpacker)
 target_include_directories(btpacker
 	PRIVATE
 		src
-		${CMAKE_SOURCE_DIR}/engine/include
-		${CMAKE_SOURCE_DIR}/third_party/zstd/lib/common
+		${BLACKTHORN_ROOT_DIR}/engine/include
+		${BLACKTHORN_ROOT_DIR}/third_party/zstd/lib/common
 )
 
 target_link_libraries(btpacker

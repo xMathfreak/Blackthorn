@@ -106,7 +106,7 @@ target_link_libraries(${PROJECT_NAME}
 
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 	COMMAND ${CMAKE_COMMAND} -E copy_directory
-	${CMAKE_SOURCE_DIR}/assets
+	${BLACKTHORN_ROOT_DIR}/assets
 	${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets
 )
 
@@ -116,5 +116,5 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 
 include("${CMAKE_SOURCE_DIR}/cmake/InstallDeployment.cmake")
 blackthorn_deploy(App)
-blackthorn_install_assets("${CMAKE_SOURCE_DIR}/assets")
+blackthorn_install_assets("${BLACKTHORN_ROOT_DIR}/assets")
 blackthorn_install_runtime_dependencies()

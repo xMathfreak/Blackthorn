@@ -32,7 +32,7 @@ if(BLACKTHORN_BUILD_LOC_COMPILER)
 endif()
 
 if(TARGET btpacker)
-	set(MANIFESTS_DIR "${CMAKE_SOURCE_DIR}/data")
+	set(MANIFESTS_DIR "${BLACKTHORN_ROOT_DIR}/data")
 
 	add_custom_target(pack_assets
 		COMMENT "Packing game assets..."
@@ -48,6 +48,6 @@ if(TARGET btpacker)
 		#     pack
 		#     --manifest "${MANIFESTS_DIR}/chapter1.pack.json"
 
-		WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+		WORKING_DIRECTORY "${BLACKTHORN_ROOT_DIR}"
 	)
 endif()

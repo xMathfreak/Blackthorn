@@ -26,8 +26,8 @@ target_add_platform_resources(btlocc)
 target_include_directories(btlocc
 	PRIVATE
 		src
-		${CMAKE_SOURCE_DIR}/engine/include
-		${CMAKE_SOURCE_DIR}/third_party/zstd/lib/common
+		${BLACKTHORN_ROOT_DIR}/engine/include
+		${BLACKTHORN_THIRD_PARTY_DIR}/zstd/lib/common
 )
 
 target_link_libraries(btlocc

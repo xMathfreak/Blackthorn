@@ -1,6 +1,15 @@
 cmake_minimum_required(VERSION 3.21.0)
 project(Blackthorn VERSION 0.1.0 LANGUAGES C CXX)
 
+set(BLACKTHORN_ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+set(BLACKTHORN_CMAKE_DIR "${BLACKTHORN_ROOT_DIR}/cmake")
+set(BLACKTHORN_THIRD_PARTY_DIR "${BLACKTHORN_ROOT_DIR}/third_party")
+
+# Directory containing .in templates
+set(BLACKTHORN_RESOURCES_DIR "${BLACKTHORN_ROOT_DIR}/resources" CACHE INTERNAL
+	"Directory containing platform resource templates"
+)
+
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
@@ -11,7 +20,7 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
 endif()
 
 # Platform metadata / packaging system
-include(${CMAKE_SOURCE_DIR}/cmake/PlatformResources.cmake)
+include("${BLACKTHORN_CMAKE_DIR}/PlatformResources.cmake")
 
 # Build type
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -41,11 +50,6 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
-
-# Directory containing .in templates
-set(BLACKTHORN_RESOURCES_DIR "${CMAKE_SOURCE_DIR}/resources" CACHE INTERNAL
-	"Directory containing platform resource templates"
-)
 
 # Options
 option(BLACKTHORN_BUILD_APP "Build sample application" ON)

@@ -13,7 +13,7 @@ option (BT_PACK_MODE
 )
 
 set(XXHASH_INCLUDE_DIR
-	"${CMAKE_SOURCE_DIR}/third_party/zstd/lib/common"
+	"${BLACKTHORN_THIRD_PARTY_DIR}/zstd/lib/common"
 	CACHE PATH "Path to the directory containing xxhash.h"
 )
 
@@ -280,7 +280,7 @@ target_set_metadata(BlackthornCore
 
 target_add_platform_resources(BlackthornCore)
 
-include("${CMAKE_SOURCE_DIR}/cmake/EngineResources.cmake")
+include("${BLACKTHORN_CMAKE_DIR}/EngineResources.cmake")
 
 set(ENGINE_SHADER_RESOURCES
 	default.vert
@@ -297,13 +297,13 @@ set(ENGINE_SHADER_RESOURCES
 
 foreach(SHADER IN LISTS ENGINE_SHADER_RESOURCES)
 	embed_resource(BlackthornEngine
-		"${CMAKE_SOURCE_DIR}/resources/engine/shaders/${SHADER}"
+		"${BLACKTHORN_RESOURCES_DIR}/engine/shaders/${SHADER}"
 	)
 endforeach()
 
 generate_resource_registry(BlackthornEngine)
 
-include("${CMAKE_SOURCE_DIR}/cmake/InstallDeployment.cmake")
+include("${BLACKTHORN_CMAKE_DIR}/InstallDeployment.cmake")
 
 blackthorn_deploy(OpenAL)
 blackthorn_deploy(BlackthornCore)
