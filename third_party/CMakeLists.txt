@@ -91,7 +91,7 @@ suppress_third_party_warnings(OpenAL)
 set(LUA_SOURCE_DIR
 	"${CMAKE_CURRENT_SOURCE_DIR}/lua"
 )
-include("${CMAKE_SOURCE_DIR}/cmake/lua.cmake")
+include("${BLACKTHORN_CMAKE_DIR}/lua.cmake")
 
 add_subdirectory(tomlplusplus)
 
