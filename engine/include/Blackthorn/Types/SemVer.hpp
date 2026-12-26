@@ -1,20 +1,21 @@
 #pragma once
 
 #include <algorithm>
-#include <cstdint>
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "StringHelper.hpp"
+#include "Blackthorn/Types/Numeric.hpp"
 
 /**
  * @file SemVer.h
  * @brief Header-only Semantic Versioning 2.0.0 values and npm-style ranges.
  */
 
-namespace Blackthorn::Assets {
+namespace Blackthorn {
 
 namespace Detail {
 
@@ -44,25 +45,25 @@ inline bool allDigits(std::string_view s) noexcept {
  * @brief Parses a numeric component with no sign, no leading zeros
  * (a lone "0" is fine) and a value that fits in 32 bits.
  */
-inline std::optional<uint32_t> parseNumeric(std::string_view s) noexcept {
+inline std::optional<U32> parseNumeric(std::string_view s) noexcept {
 	if (s.empty() || s.size() > 10)
 		return std::nullopt;
 
 	if (s.size() > 1 && s.front() == '0')
 		return std::nullopt;
 
-	uint64_t value = 0;
+	U64 value = 0;
 	for (const char c : s) {
 		if (!isDigit(c))
 			return std::nullopt;
 
-		value = value * 10 + static_cast<uint64_t>(c - '0');
+		value = value * 10 + static_cast<U64>(c - '0');
 	}
 
 	if (value > 0xFFFFFFFFull)
 		return std::nullopt;
 
-	return static_cast<uint32_t>(value);
+	return static_cast<U32>(value);
 }
 
 /**
@@ -131,9 +132,9 @@ inline int compareNumericIdentifiers(const std::string& a, const std::string& b)
  * components. Build metadata is preserved but ignored by @c compare().
  */
 struct SemVer {
-	uint32_t major = 0;
-	uint32_t minor = 0;
-	uint32_t patch = 0;
+	U32 major = 0;
+	U32 minor = 0;
+	U32 patch = 0;
 
 	/// Dot-separated prerelease identifiers (empty for a release version).
 	std::vector<std::string> prerelease;
@@ -346,7 +347,7 @@ public:
 	}
 
 private:
-	enum class Op : uint8_t { Eq, Lt, Lte, Gt, Gte };
+	enum class Op : U8 { Eq, Lt, Lte, Gt, Gte };
 
 	struct Comparator {
 		Op op;
@@ -357,7 +358,7 @@ private:
 
 	/// A version with only its leading numeric components specified.
 	struct Partial {
-		uint32_t parts[3] = { 0, 0, 0 };
+		std::array<U32, 3> parts{0, 0, 0};
 		int count = 0; ///< Number of leading concrete components (0-3).
 		std::vector<std::string> prerelease;
 	};
@@ -455,9 +456,7 @@ private:
 		return p;
 	}
 
-	static SemVer make(uint32_t maj, uint32_t min, uint32_t pat,
-		const std::vector<std::string>& pre = {})
-	{
+	static SemVer make(U32 maj, U32 min, U32 pat,const std::vector<std::string>& pre = {}) {
 		SemVer v;
 		v.major = maj;
 		v.minor = min;
@@ -467,7 +466,7 @@ private:
 	}
 
 	/// Increments @p v, failing (returning false) instead of wrapping.
-	static bool bump(uint32_t& v) noexcept {
+	static bool bump(U32& v) noexcept {
 		if (v == 0xFFFFFFFFu)
 			return false;
 
@@ -480,16 +479,16 @@ private:
 	 * @param op Operator text: "", "=", "^", "~", "~>", ">", ">=", "<", "<=".
 	 */
 	static bool desugar(std::string_view op, const Partial& p, ComparatorSet& out) {
-		const uint32_t M = p.parts[0];
-		const uint32_t m = p.parts[1];
-		const uint32_t pt = p.parts[2];
+		const U32 M = p.parts[0];
+		const U32 m = p.parts[1];
+		const U32 pt = p.parts[2];
 		const int n = p.count;
 
 		// Upper bound helpers ("<" comparators on the next major/minor/patch).
-		const auto nextMajor = [&](uint32_t& outM) { outM = M; return bump(outM); };
-		const auto nextMinor = [&](uint32_t& outMin) { outMin = m; return bump(outMin); };
+		const auto nextMajor = [&](U32& outM) { outM = M; return bump(outM); };
+		const auto nextMinor = [&](U32& outMin) { outMin = m; return bump(outMin); };
 
-		uint32_t hi = 0;
+		U32 hi = 0;
 
 		if (op.empty() || op == "=") {
 			if (n == 0)
@@ -561,7 +560,7 @@ private:
 
 				out.push_back({ .op=Op::Lt, .version=make(0, hi, 0) });
 			} else {
-				uint32_t nextPatch = pt;
+				U32 nextPatch = pt;
 				if (!bump(nextPatch))
 					return false;
 
@@ -734,4 +733,4 @@ private:
 	}
 };
 
-} // namespace Blackthorn::Assets
+} // namespace Blackthorn
