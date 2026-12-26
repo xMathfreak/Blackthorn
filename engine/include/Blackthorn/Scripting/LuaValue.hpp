@@ -32,7 +32,7 @@ namespace Blackthorn::Scripting {
  */
 struct LuaValue {
 	using Array = std::vector<LuaValue>;
-	using Member = std::pair<std::string, LuaValue>;
+	struct Member;
 	using Object = std::vector<Member>; ///< Sorted by key.
 	using Function = std::shared_ptr<LuaFunctionRef>;
 
@@ -49,12 +49,11 @@ struct LuaValue {
 	Storage value;
 
 	/// Builds an Object, sorting @p members by key. Keys must be unique.
-	[[nodiscard]] static LuaValue object(Object members) {
-		std::ranges::sort(members, {}, &Member::first);
-		return LuaValue{ .value = std::move(members) };
-	}
+	[[nodiscard]]
+	static LuaValue object(Object members);
 
-	[[nodiscard]] bool isNil() const noexcept {
+	[[nodiscard]]
+	bool isNil() const noexcept {
 		return std::holds_alternative<std::monostate>(value);
 	}
 
@@ -62,18 +61,8 @@ struct LuaValue {
 	 * @brief Looks up a member of an Object.
 	 * @return nullptr if this is not an Object or the key is absent.
 	 */
-	[[nodiscard]] const LuaValue* find(std::string_view key) const noexcept {
-		const Object* members = std::get_if<Object>(&value);
-
-		if (!members)
-			return nullptr;
-
-		const auto it = std::ranges::lower_bound(
-			*members, key, {}, [](const Member& member) -> std::string_view { return member.first; }
-		);
-
-		return it != members->end() && it->first == key ? &it->second : nullptr;
-	}
+	[[nodiscard]]
+	const LuaValue* find(std::string_view key) const noexcept;
 
 	/// @return A name for error messages, such as "number" or "array".
 	[[nodiscard]] std::string_view typeName() const noexcept {
@@ -91,6 +80,35 @@ struct LuaValue {
 		}
 	}
 };
+
+struct LuaValue::Member {
+	std::string first;
+	LuaValue second;
+};
+
+[[nodiscard]]
+inline LuaValue LuaValue::object(LuaValue::Object members) {
+	std::ranges::sort(members, {}, &Member::first);
+
+	if (std::ranges::adjacent_find(members, {}, &Member::first) != members.end())
+		throw std::invalid_argument("LuaValue::object: duplicate member key");
+
+	return LuaValue{ .value = std::move(members) };
+}
+
+[[nodiscard]]
+inline const LuaValue* LuaValue::find(std::string_view key) const noexcept {
+	const Object* members = std::get_if<Object>(&value);
+
+	if (!members)
+		return nullptr;
+
+	const auto it = std::ranges::lower_bound(
+		*members, key, {}, [](const Member& member) -> std::string_view { return member.first; }
+	);
+
+	return it != members->end() && it->first == key ? &it->second : nullptr;
+}
 
 /**
  * @brief Converts between Lua values and LuaValue.
