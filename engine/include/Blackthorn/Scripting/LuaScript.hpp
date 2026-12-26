@@ -139,13 +139,21 @@ public:
 	[[nodiscard]] size_t memoryUsed() const noexcept { return memBudget.used; }
 
 	/**
+	 * @brief Changes the wall-clock budget of each outermost call from now on.
+	 *
+	 * For example, a loader may allow a long slice while scripts register content
+	 * and a short one for per-frame callbacks.
+	 */
+	void setTimeSlice(std::chrono::milliseconds slice) noexcept { config.timeSlice = slice; }
+
+	/**
 	 * @brief Finds the script that owns @p L.
 	 * @pre @p L is a state created by a LuaScript, or a thread of one.
 	 */
 	[[nodiscard]] static LuaScript* fromState(lua_State* L) noexcept;
 
 private:
-	friend class LuaFunctionRef;
+	friend class LuaRegistryRef;
 
 	/// Heap accounting shared with the Lua allocator. Must outlive state.
 	struct MemoryBudget {
