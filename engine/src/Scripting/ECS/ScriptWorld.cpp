@@ -72,7 +72,7 @@ void ScriptWorld::requireAlive(EntityHandle handle) const {
 }
 
 void ScriptWorld::requireSpawnBudget() const {
-	if (spawnsThisFrame > maxSpawnsPerFrame)
+	if (spawnsThisFrame >= maxSpawnsPerFrame)
 		throw std::runtime_error("spawn budget for this frame exhausted");
 }
 
@@ -119,8 +119,8 @@ void ScriptWorld::removeComponent(EntityHandle handle, std::string_view componen
 	requireAlive(handle);
 
 	const ComponentRecord& record = requireRecord(component);
-	if (record.has(pool, handle.value))
-		throw std::runtime_error("entity already has component '" + record.scriptName + "'");
+	if (!record.has(pool, handle.value))
+		throw std::runtime_error("entity does not have component '" + record.scriptName + "'");
 
 	record.remove(pool, handle.value);
 }
